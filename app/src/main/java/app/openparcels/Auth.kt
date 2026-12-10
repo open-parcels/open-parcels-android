@@ -17,6 +17,18 @@ data class Credentials(
     val loginId: String,
     /** No login at all: the server lets anyone read (`reader_required` false). No tokens, no refresh. */
     val anonymous: Boolean = false,
+    /** An API token (`opk_…`) made in the web UI: never expires here, never refreshed. */
+    val apiToken: Boolean = false,
+)
+
+/** True for text pasted into the password field that is an API token rather than a password. */
+fun isApiToken(text: String) = text.trim().startsWith(API_TOKEN_PREFIX)
+
+const val API_TOKEN_PREFIX = "opk_"
+
+/** A login with an API token, its role as the server reports it. */
+fun apiTokenCredentials(server: String, token: String, role: String) = Credentials(
+    server = server, role = role, accessToken = token.trim(), accessExpiresAt = "", refreshToken = "", loginId = "", apiToken = true,
 )
 
 /** Read-only access to a server that needs no password for reading. */
@@ -73,6 +85,7 @@ class TokenManager(
     suspend fun accessToken(): String? = mutex.withLock {
         val creds = storage.load() ?: return null
         if (creds.anonymous) return null
+        if (creds.apiToken) return creds.accessToken
         if (!expiresSoon(creds.accessExpiresAt)) return creds.accessToken
         refreshLocked(creds).accessToken
     }
@@ -89,6 +102,12 @@ class TokenManager(
             throw LoginEndedException()
         }
         if (creds.accessToken != rejected) return creds.accessToken
+        if (creds.apiToken) {
+            // Revoked or expired in the web UI; there is nothing to refresh.
+            storage.clear()
+            onLoginEnded(false)
+            throw LoginEndedException()
+        }
         refreshLocked(creds).accessToken
     }
 

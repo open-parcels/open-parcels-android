@@ -3,7 +3,8 @@
     <string name="sign_in_title">Bei deinem open-parcels-Server anmelden</string>
     <string name="server_url">Serveradresse</string>
     <string name="server_hint">z. B. https://parcels.example.org</string>
-    <string name="password">Passwort</string>
+    <string name="password">Passwort oder API-Token</string>
+    <string name="error_token">Dieses API-Token ist ungültig (widerrufen oder abgelaufen?).</string>
     <string name="show_password">Passwort anzeigen</string>
     <string name="hide_password">Passwort verbergen</string>
     <string name="reader_only">Nur lesen (Rolle reader)</string>

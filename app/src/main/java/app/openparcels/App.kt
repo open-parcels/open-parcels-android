@@ -94,7 +94,8 @@ class App : Application(), SingletonImageLoader.Factory {
             SyncWorker.cancel(this@App)
             forgetLocalData()
             signedInState.value = false
-            if (creds != null && !creds.anonymous) {
+            // An API token stays valid until revoked in the web UI; only logins end here.
+            if (creds != null && !creds.anonymous && !creds.apiToken) {
                 try {
                     Api.Logins.logout(api.http, creds.server, creds.refreshToken)
                 } catch (_: IOException) {

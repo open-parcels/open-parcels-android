@@ -98,6 +98,12 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager, private val 
                 .use { decode(it, SessionInfo.serializer()) }
         }
 
+        /** `GET /api/v1/session` with an API token: who the token signs in as. */
+        suspend fun sessionWith(http: OkHttpClient, server: HttpUrl, token: String): SessionInfo = withContext(Dispatchers.IO) {
+            val request = Request.Builder().url(server.api("api/v1/session")).header("Authorization", "Bearer $token").build()
+            http.newCall(request).execute().use { decode(it, SessionInfo.serializer()) }
+        }
+
         suspend fun logout(http: OkHttpClient, server: String, refreshToken: String) {
             val url = (normalizeServer(server) ?: throw LoginEndedException()).api("api/v1/logins/logout")
             val body = buildJsonObject { put("refresh_token", refreshToken) }.toString()

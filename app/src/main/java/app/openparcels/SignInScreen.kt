@@ -106,9 +106,18 @@ fun SignInScreen(app: App) {
         error = null
         scope.launch {
             try {
-                val issued = Api.Logins.create(app.api.http, url, password, "Android · ${Build.MODEL}", if (reader) "reader" else null)
+                if (isApiToken(password)) {
+                    val session = Api.Logins.sessionWith(app.api.http, url, password.trim())
+                    if (!session.authenticated) {
+                        error = SignInError(R.string.error_token)
+                        return@launch
+                    }
+                    app.onSignedIn(apiTokenCredentials(url.toString(), password, session.role))
+                } else {
+                    val issued = Api.Logins.create(app.api.http, url, password, "Android · ${Build.MODEL}", if (reader) "reader" else null)
+                    app.onSignedIn(issued.toCredentials(url.toString()))
+                }
                 password = ""
-                app.onSignedIn(issued.toCredentials(url.toString()))
             } catch (e: IOException) {
                 error = signInError(e)
             } finally {

@@ -124,4 +124,28 @@ class TokenManagerTest {
         assertTrue(open.openForReading)
         assertTrue(!open.copy(readerRequired = true).openForReading)
     }
+
+    @Test
+    fun apiTokenIsUsedAsIsAndNeverRefreshed() = runTest {
+        val storage = MemoryStorage(apiTokenCredentials("https://p.example", " opk_abc ", "admin"))
+        val manager = TokenManager(storage, { _, _ -> error("no refresh expected") }, { now })
+        assertEquals("opk_abc", manager.accessToken())
+    }
+
+    @Test
+    fun rejectedApiTokenSignsOut() = runTest {
+        val storage = MemoryStorage(apiTokenCredentials("https://p.example", "opk_abc", "admin"))
+        var ended: Boolean? = null
+        val manager = TokenManager(storage, { _, _ -> error("no refresh expected") }, { now }, { ended = it })
+        val thrown = runCatching { manager.afterRejected("opk_abc") }.exceptionOrNull()
+        assertTrue(thrown is LoginEndedException)
+        assertNull(storage.value)
+        assertEquals(false, ended)
+    }
+
+    @Test
+    fun onlyOpkTextIsAnApiToken() {
+        assertTrue(isApiToken("  opk_123"))
+        assertTrue(!isApiToken("hunter2"))
+    }
 }
