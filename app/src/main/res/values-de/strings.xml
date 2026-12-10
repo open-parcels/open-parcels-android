@@ -16,8 +16,6 @@
     <string name="error_unreachable">Der Server ist nicht erreichbar. Prüfe die Adresse und deine Verbindung.</string>
     <string name="error_other">Der Server hat die Anmeldung abgelehnt (%1$s).</string>
     <string name="login_ended">Deine Anmeldung ist abgelaufen. Melde dich erneut an.</string>
-    <string name="tab_parcels">Pakete</string>
-    <string name="tab_orders">Bestellungen</string>
     <string name="tab_settings">Einstellungen</string>
     <string name="view_active">Aktiv</string>
     <string name="view_delivered">Zugestellt</string>
@@ -111,4 +109,16 @@
     <string name="archive">Archivieren</string>
     <string name="unarchive">Aus dem Archiv holen</string>
     <string name="change_refused">Der Server hat eine Änderung abgelehnt; seine Version bleibt.</string>
+    <string name="previous">Zurück</string>
+    <string name="next">Weiter</string>
+    <string name="today">Heute</string>
+    <string name="cal_month">Monat</string>
+    <string name="cal_week">Woche</string>
+    <string name="cal_list">Liste</string>
+    <string name="cal_nothing">An diesem Tag nichts.</string>
+    <string name="cal_feed">Kalender-Feed (ICS)</string>
+    <string name="cal_feed_hint">In einer Kalender-App abonnieren. Eine neue Adresse beendet die vorige.</string>
+    <string name="cal_subscribe">In einer Kalender-App abonnieren</string>
+    <string name="cal_feed_failed">Der Feed konnte nicht erstellt oder geöffnet werden.</string>
+    <string name="tab_more">Mehr</string>
 </resources>

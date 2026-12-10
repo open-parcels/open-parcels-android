@@ -17,8 +17,6 @@
     <string name="error_unreachable">The server cannot be reached. Check the address and your connection.</string>
     <string name="error_other">The server refused the sign-in (%1$s).</string>
     <string name="login_ended">Your login has ended. Sign in again.</string>
-    <string name="tab_parcels">Parcels</string>
-    <string name="tab_orders">Orders</string>
     <string name="tab_settings">Settings</string>
     <string name="view_active">Active</string>
     <string name="view_delivered">Delivered</string>
@@ -112,4 +110,16 @@
     <string name="archive">Archive</string>
     <string name="unarchive">Restore from archive</string>
     <string name="change_refused">The server refused a change; its version is kept.</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="today">Today</string>
+    <string name="cal_month">Month</string>
+    <string name="cal_week">Week</string>
+    <string name="cal_list">List</string>
+    <string name="cal_nothing">Nothing on this day.</string>
+    <string name="cal_feed">Calendar feed (ICS)</string>
+    <string name="cal_feed_hint">Subscribe in a calendar app. Creating a new address stops the previous one.</string>
+    <string name="cal_subscribe">Subscribe in a calendar app</string>
+    <string name="cal_feed_failed">The feed could not be created or opened.</string>
+    <string name="tab_more">More</string>
 </resources>

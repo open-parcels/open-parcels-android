@@ -8,7 +8,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -18,6 +22,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Icon
@@ -64,13 +72,20 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Tab(val label: Int, val icon: ImageVector) {
-    PARCELS(R.string.tab_parcels, Icons.AutoMirrored.Filled.List),
-    ORDERS(R.string.tab_orders, Icons.Filled.ShoppingCart),
-    SETTINGS(R.string.tab_settings, Icons.Filled.Settings),
+enum class Tab(val label: Int, val icon: ImageVector, val inBar: Boolean) {
+    PARCELS(R.string.w_shell_nav_parcels, Icons.AutoMirrored.Filled.List, true),
+    ORDERS(R.string.w_shell_nav_orders, Icons.Filled.ShoppingCart, true),
+    MAP(R.string.w_shell_nav_map, Icons.Filled.LocationOn, true),
+    CALENDAR(R.string.w_shell_nav_calendar, Icons.Filled.DateRange, true),
+    RETURNS(R.string.w_shell_nav_returns, Icons.Filled.Refresh, false),
+    SETTINGS(R.string.w_shell_nav_settings, Icons.Filled.Settings, false),
+    MORE(R.string.tab_more, Icons.Filled.Menu, true),
 }
 
-/** Bottom bar on phones, a rail on tablets; parcels and orders show list and detail side by side when wide. */
+/** Every page, for the rail on tablets (MORE is the phone's overflow). */
+val RAIL_TABS = Tab.entries.filter { it != Tab.MORE }
+
+/** Bottom bar on phones (with "More"), a rail with every page on tablets. */
 @Composable
 fun Shell(app: App) {
     var tab by rememberSaveable { mutableStateOf(Tab.PARCELS) }
@@ -78,7 +93,6 @@ fun Shell(app: App) {
     var orderId by rememberSaveable { mutableStateOf<String?>(null) }
     val online by app.online.online.collectAsStateWithLifecycle()
     val sync by app.repo.state.collectAsStateWithLifecycle()
-
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     LaunchedEffect(Unit) { app.repo.notices.collect { snackbar.showSnackbar(context.getString(it)) } }
@@ -87,6 +101,8 @@ fun Shell(app: App) {
         val list = carriersJson?.let { runCatching { ApiJson.decodeFromString(kotlinx.serialization.builtins.ListSerializer(CarrierInfo.serializer()), it) }.getOrNull() }
         if (list == null) CarrierBook.EMPTY else CarrierBook(list.associateBy { it.id }, app.tokens.current()?.server)
     }
+    val openParcel: (String) -> Unit = { parcelId = it; tab = Tab.PARCELS }
+    val openOrder: (String) -> Unit = { orderId = it; tab = Tab.ORDERS }
     androidx.compose.runtime.CompositionLocalProvider(LocalCarriers provides book) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
@@ -96,17 +112,21 @@ fun Shell(app: App) {
                 ConnectionBanner(online, sync is SyncState.Failed && online)
                 AnimatedContent(tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab") { current ->
                     when (current) {
-                        Tab.PARCELS -> ParcelsPane(app, twoPane, parcelId, { parcelId = it }, { orderId = it; tab = Tab.ORDERS })
-                        Tab.ORDERS -> OrdersPane(app, twoPane, orderId, { orderId = it }, { parcelId = it; tab = Tab.PARCELS })
+                        Tab.PARCELS -> ParcelsPane(app, twoPane, parcelId, { parcelId = it }, openOrder)
+                        Tab.ORDERS -> OrdersPane(app, twoPane, orderId, { orderId = it }, openParcel)
+                        Tab.MAP -> MapScreen(app, openParcel)
+                        Tab.CALENDAR -> CalendarScreen(app, openParcel, openOrder)
+                        Tab.RETURNS -> ReturnsScreen(app, openOrder, openParcel)
                         Tab.SETTINGS -> SettingsScreen(app)
+                        Tab.MORE -> MoreScreen(RAIL_TABS.filter { !it.inBar }) { tab = it }
                     }
                 }
             }
         }
         if (wide) {
             Row(Modifier.fillMaxSize()) {
-                NavigationRail(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
-                    Tab.entries.forEach { t ->
+                NavigationRail(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())) {
+                    RAIL_TABS.forEach { t ->
                         NavigationRailItem(
                             selected = tab == t, onClick = { tab = t },
                             icon = { Icon(t.icon, null) }, label = { Text(stringResource(t.label)) },
@@ -118,16 +138,30 @@ fun Shell(app: App) {
         } else {
             Scaffold(bottomBar = {
                 NavigationBar {
-                    Tab.entries.forEach { t ->
+                    Tab.entries.filter { it.inBar }.forEach { t ->
                         NavigationBarItem(
-                            selected = tab == t, onClick = { tab = t },
-                            icon = { Icon(t.icon, null) }, label = { Text(stringResource(t.label)) },
+                            selected = tab == t || (t == Tab.MORE && !tab.inBar), onClick = { tab = t },
+                            icon = { Icon(t.icon, null) }, label = { Text(stringResource(t.label), maxLines = 1) },
                         )
                     }
                 }
-            }) { padding -> content(Modifier.padding(padding)) }
+            }) { padding -> content(Modifier.padding(padding).consumeWindowInsets(padding)) }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 80.dp))
     }
+    }
+}
+
+/** The phone's overflow: the pages that do not fit the bottom bar. */
+@Composable
+fun MoreScreen(tabs: List<Tab>, onPick: (Tab) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+        tabs.forEach { t ->
+            androidx.compose.material3.ListItem(
+                headlineContent = { Text(stringResource(t.label)) },
+                leadingContent = { Icon(t.icon, null) },
+                modifier = Modifier.clickable { onPick(t) },
+            )
+        }
     }
 }
