@@ -63,6 +63,17 @@ import java.util.Locale
 fun ParcelDetail(app: App, id: String, onBack: (() -> Unit)?, onOrder: (String) -> Unit, shared: SharedScope?) {
     val parcel by remember(id) { app.db.dao().parcel(id).map { it?.parcel() } }.collectAsStateWithLifecycle(null)
     LaunchedEffect(id) { app.repo.refreshParcel(id) }
+    val pending by app.repo.pendingTargets.collectAsStateWithLifecycle(emptyList())
+    val editable = remember { canEdit(app.tokens.current()) }
+    val scope = rememberCoroutineScope()
+    var renaming by remember { mutableStateOf(false) }
+    if (renaming) {
+        RenameDialog(parcel?.label, { renaming = false }) { label ->
+            renaming = false
+            scope.launch { app.repo.edit(Change.ParcelLabel(id, label)) }
+        }
+    }
+    val edit: (Change) -> Unit = { c -> scope.launch { app.repo.edit(c) } }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(parcel?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -81,15 +92,27 @@ fun ParcelDetail(app: App, id: String, onBack: (() -> Unit)?, onOrder: (String) 
                     item { Shimmer(Modifier.fillMaxWidth().height(160.dp)) }
                     items(4) { Shimmer(Modifier.fillMaxWidth().height(56.dp)) }
                 } else {
-                    parcelContent(app, p, shared, onOrder)
+                    parcelContent(app, p, shared, onOrder, id in pending)
+                    item(key = "actions") {
+                        ActionsCard(
+                            editable,
+                            listOf(
+                                R.string.rename to { renaming = true },
+                                (if (p.archivedAt == null) R.string.archive else R.string.unarchive) to
+                                    { edit(Change.ParcelArchived(id, p.archivedAt == null)) },
+                                (if (p.manualStatus == null) R.string.mark_delivered else R.string.clear_manual_status) to
+                                    { edit(Change.ParcelManualStatus(id, if (p.manualStatus == null) "delivered" else null)) },
+                            ),
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-private fun LazyListScope.parcelContent(app: App, p: Parcel, shared: SharedScope?, onOrder: (String) -> Unit) {
-    item(key = "head") { Header(app, p, shared) }
+private fun LazyListScope.parcelContent(app: App, p: Parcel, shared: SharedScope?, onOrder: (String) -> Unit, pending: Boolean) {
+    item(key = "head") { Header(app, p, shared, pending) }
     item(key = "facts") { Facts(p) }
     if (p.orders.isNotEmpty()) {
         item(key = "orders") {
@@ -121,7 +144,7 @@ private fun LazyListScope.parcelContent(app: App, p: Parcel, shared: SharedScope
 }
 
 @Composable
-private fun Header(app: App, p: Parcel, shared: SharedScope?) {
+private fun Header(app: App, p: Parcel, shared: SharedScope?, pending: Boolean) {
     val zone = ZoneId.systemDefault()
     val locale = Locale.getDefault()
     Card(Modifier.fillMaxWidth()) {
@@ -132,6 +155,7 @@ private fun Header(app: App, p: Parcel, shared: SharedScope?) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(p.title, style = MaterialTheme.typography.titleLarge)
                     StatusChip(parcelLook(p.status))
+                    if (pending) PendingMarker()
                     val sub = if (p.delivered) {
                         formatDateTime(p.deliveredAt, zone, locale)?.let { stringResource(R.string.delivered_on, it) }
                     } else {

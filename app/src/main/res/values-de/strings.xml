@@ -101,4 +101,21 @@
     <string name="anonymous_hint">Dieser Server lässt jeden lesen, der ihn erreicht. Mit dem Admin-Passwort anmelden für mehr.</string>
     <string name="password_now_needed">Dieser Server braucht jetzt ein Passwort. Melde dich an, um fortzufahren.</string>
     <string name="read_only_no_sign_in">Nur lesen, ohne Anmeldung</string>
+    <string name="pending">Wird gesendet</string>
+    <string name="read_only_edits">Nur lesen: mit dem Admin-Passwort anmelden, um etwas zu ändern.</string>
+    <string name="offline_edits">Offline gemachte Änderungen werden gesendet, sobald die Verbindung zurück ist.</string>
+    <string name="rename">Umbenennen</string>
+    <string name="label">Name</string>
+    <string name="label_hint">Leer lassen, um den Namen vom Shop oder Versanddienst zu nutzen.</string>
+    <string name="save">Speichern</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="add">Hinzufügen</string>
+    <string name="add_parcel">Paket hinzufügen</string>
+    <string name="carrier_optional">Versanddienst (optional)</string>
+    <string name="add_parcel_hint">Ohne Versanddienst erkennt der Server ihn an der Nummer.</string>
+    <string name="archive">Archivieren</string>
+    <string name="unarchive">Aus dem Archiv holen</string>
+    <string name="mark_delivered">Als zugestellt markieren</string>
+    <string name="clear_manual_status">Status des Versanddienstes nutzen</string>
+    <string name="change_refused">Der Server hat eine Änderung abgelehnt; seine Version bleibt.</string>
 </resources>

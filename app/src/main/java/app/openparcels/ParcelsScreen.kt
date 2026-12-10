@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
@@ -113,6 +114,10 @@ fun ParcelList(app: App, selected: String?, onSelect: (String) -> Unit, shared: 
     val lastSync by app.repo.lastSync.collectAsStateWithLifecycle(null)
     val sync by app.repo.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val pending by app.repo.pendingTargets.collectAsStateWithLifecycle(emptyList())
+    var adding by remember { mutableStateOf(false) }
+    val editable = remember { canEdit(app.tokens.current()) }
+    if (adding) AddParcelDialog({ adding = false }) { change -> adding = false; scope.launch { app.repo.edit(change) } }
     val q = query.trim().lowercase()
     val shown = rows?.filter { (p, search) -> view.matches(p) && (q.isEmpty() || q in search) }?.map { it.first }
 
@@ -140,11 +145,19 @@ fun ParcelList(app: App, selected: String?, onSelect: (String) -> Unit, shared: 
                     if (q.isEmpty()) stringResource(R.string.empty_parcels) else stringResource(R.string.empty_search, query.trim()),
                     if (q.isEmpty()) stringResource(R.string.empty_parcels_hint) else "",
                 )
-                else -> LazyColumn(Modifier.fillMaxSize()) {
+                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
                     items(shown, key = { it.id }) { p ->
-                        ParcelRowView(app, p, p.id == selected, shared, Modifier.animateItem()) { onSelect(p.id) }
+                        ParcelRowView(app, p, p.id == selected, p.id in pending, shared, Modifier.animateItem()) { onSelect(p.id) }
                     }
                 }
+            }
+            if (editable) {
+                androidx.compose.material3.ExtendedFloatingActionButton(
+                    onClick = { adding = true },
+                    icon = { Icon(Icons.Filled.Add, null) },
+                    text = { Text(stringResource(R.string.add_parcel)) },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                )
             }
         }
     }
@@ -169,7 +182,7 @@ fun SearchField(query: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-fun ParcelRowView(app: App, p: Parcel, selected: Boolean, shared: SharedScope?, modifier: Modifier, onClick: () -> Unit) {
+fun ParcelRowView(app: App, p: Parcel, selected: Boolean, pending: Boolean, shared: SharedScope?, modifier: Modifier, onClick: () -> Unit) {
     val bg = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
     val zone = ZoneId.systemDefault()
     val locale = Locale.getDefault()
@@ -194,7 +207,10 @@ fun ParcelRowView(app: App, p: Parcel, selected: Boolean, shared: SharedScope?, 
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
-                StatusChip(parcelLook(p.status))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusChip(parcelLook(p.status))
+                    if (pending) PendingMarker(Modifier.padding(start = 8.dp))
+                }
             }
         }
     }

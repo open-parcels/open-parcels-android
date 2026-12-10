@@ -12,7 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
 
-/** Refreshes the offline copy: hourly, at sign-in, on "Sync now" and when the network returns. */
+/** Sends queued changes, then refreshes the offline copy: hourly, at sign-in, on "Sync now" and when the network returns. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = App.of(applicationContext)
@@ -33,7 +33,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         fun runNow(context: Context) {
             if (App.of(context).tokens.current() == null) return
             val request = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(network).build()
-            WorkManager.getInstance(context).enqueueUniqueWork(ONCE, ExistingWorkPolicy.REPLACE, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(ONCE, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
         }
 
         fun cancel(context: Context) {

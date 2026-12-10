@@ -4,11 +4,13 @@ import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -32,6 +34,14 @@ data class OrderRow(
     val json: String,
     val placedAt: String,
     val search: String,
+)
+
+/** A queued [Change], sent in [seq] order. */
+@Entity(tableName = "pending")
+data class PendingRow(
+    @PrimaryKey(autoGenerate = true) val seq: Long = 0,
+    val target: String,
+    val json: String,
 )
 
 @Entity(tableName = "meta")
@@ -65,6 +75,30 @@ interface CacheDao {
 
     @Query("DELETE FROM orders WHERE id NOT IN (:keep)")
     suspend fun pruneOrders(keep: List<String>)
+
+    @Query("SELECT * FROM pending ORDER BY seq")
+    suspend fun pending(): List<PendingRow>
+
+    @Query("SELECT DISTINCT target FROM pending")
+    fun pendingTargets(): Flow<List<String>>
+
+    @Insert
+    suspend fun enqueue(row: PendingRow)
+
+    @Update
+    suspend fun updatePending(rows: List<PendingRow>)
+
+    @Query("DELETE FROM pending WHERE seq = :seq")
+    suspend fun dequeue(seq: Long)
+
+    @Query("DELETE FROM parcels WHERE id = :id")
+    suspend fun deleteParcel(id: String)
+
+    @Query("DELETE FROM pending")
+    suspend fun clearPending()
+
+    @Query("SELECT * FROM orders WHERE id = :id")
+    suspend fun orderNow(id: String): OrderRow?
 
     @Query("SELECT value FROM meta WHERE `key` = :key")
     fun meta(key: String): Flow<String?>
@@ -103,10 +137,11 @@ interface CacheDao {
         clearParcels()
         clearOrders()
         clearMeta()
+        clearPending()
     }
 }
 
-@Database(entities = [ParcelRow::class, OrderRow::class, MetaRow::class], version = 1, exportSchema = true)
+@Database(entities = [ParcelRow::class, OrderRow::class, PendingRow::class, MetaRow::class], version = 2, exportSchema = true)
 abstract class CacheDb : RoomDatabase() {
     abstract fun dao(): CacheDao
 
@@ -135,3 +170,6 @@ fun Order.toRow() = OrderRow(
 
 fun ParcelRow.parcel(): Parcel = ApiJson.decodeFromString(Parcel.serializer(), json)
 fun OrderRow.order(): Order = ApiJson.decodeFromString(Order.serializer(), json)
+
+fun PendingRow.change(): Change = ApiJson.decodeFromString(Change.serializer(), json)
+fun Change.toPending() = PendingRow(target = target, json = ApiJson.encodeToString(Change.serializer(), this))

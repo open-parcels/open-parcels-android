@@ -102,4 +102,21 @@
     <string name="anonymous_hint">This server lets anyone who reaches it read. Sign in with the admin password to get more.</string>
     <string name="password_now_needed">This server now needs a password. Sign in to continue.</string>
     <string name="read_only_no_sign_in">Read only, no sign-in</string>
+    <string name="pending">Waiting to send</string>
+    <string name="read_only_edits">Read only: sign in with the admin password to change things.</string>
+    <string name="offline_edits">Changes made offline are sent when the connection is back.</string>
+    <string name="rename">Rename</string>
+    <string name="label">Name</string>
+    <string name="label_hint">Leave empty to use the name from the shop or carrier.</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="add">Add</string>
+    <string name="add_parcel">Add parcel</string>
+    <string name="carrier_optional">Carrier (optional)</string>
+    <string name="add_parcel_hint">Without a carrier the server detects it from the number.</string>
+    <string name="archive">Archive</string>
+    <string name="unarchive">Restore from archive</string>
+    <string name="mark_delivered">Mark delivered</string>
+    <string name="clear_manual_status">Use the carrier’s status</string>
+    <string name="change_refused">The server refused a change; its version is kept.</string>
 </resources>

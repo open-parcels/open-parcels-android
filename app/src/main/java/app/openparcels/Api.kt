@@ -92,6 +92,24 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager) {
         ListSerializer(Order.serializer()),
     )
 
+    suspend fun patchParcel(id: String, body: String): Parcel =
+        send("PATCH", base().newBuilder().addPathSegments("api/v1/parcels").addPathSegment(id).build(), body, Parcel.serializer())
+
+    suspend fun patchOrder(id: String, body: String): Order =
+        send("PATCH", base().newBuilder().addPathSegments("api/v1/orders").addPathSegment(id).build(), body, Order.serializer())
+
+    suspend fun addParcel(body: String): Parcel =
+        send("POST", base().api("api/v1/parcels"), body, Parcel.serializer())
+
+    /** Proposed server endpoint for UnifiedPush (see README, "Push"); 404 until the server has it. */
+    suspend fun registerPush(body: String) {
+        send("PUT", base().api("api/v1/push/endpoint"), body, kotlinx.serialization.json.JsonElement.serializer())
+    }
+
+    suspend fun unregisterPush() {
+        send("DELETE", base().api("api/v1/push/endpoint"), null, kotlinx.serialization.json.JsonElement.serializer())
+    }
+
     fun parcelPictureUrl(id: String): String? =
         tokens.current()?.server?.let { normalizeServer(it) }?.newBuilder()
             ?.addPathSegments("api/v1/parcels")?.addPathSegment(id)?.addPathSegment("picture")?.build()?.toString()
@@ -100,19 +118,21 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager) {
         tokens.current()?.server?.let { normalizeServer(it) }?.newBuilder()
             ?.addPathSegments("api/v1/orders")?.addPathSegment(id)?.addPathSegment("picture")?.build()?.toString()
 
-    private suspend fun <T> get(url: HttpUrl, ser: KSerializer<T>): T = withContext(Dispatchers.IO) {
+    private suspend fun <T> get(url: HttpUrl, ser: KSerializer<T>): T = send("GET", url, null, ser)
+
+    private suspend fun <T> send(method: String, url: HttpUrl, body: String?, ser: KSerializer<T>): T = withContext(Dispatchers.IO) {
         val creds = tokens.current() ?: throw LoginEndedException()
         val token = if (creds.anonymous) null else tokens.accessToken() ?: throw LoginEndedException()
-        val first = http.newCall(authed(url, token)).execute()
+        val first = http.newCall(authed(url, token, method, body)).execute()
         if (first.code != 401) return@withContext first.use { decode(it, ser) }
         first.close()
         // Anonymous: afterRejected ends the "login" and throws, back to the sign-in screen.
         val retry = tokens.afterRejected(token.orEmpty()) ?: throw LoginEndedException()
-        http.newCall(authed(url, retry)).execute().use { decode(it, ser) }
+        http.newCall(authed(url, retry, method, body)).execute().use { decode(it, ser) }
     }
 
-    private fun authed(url: HttpUrl, token: String?): Request {
-        val builder = Request.Builder().url(url)
+    private fun authed(url: HttpUrl, token: String?, method: String, body: String?): Request {
+        val builder = Request.Builder().url(url).method(method, body?.toRequestBody(JSON))
         if (token != null) builder.header("Authorization", "Bearer $token")
         return builder.build()
     }
@@ -126,7 +146,8 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager) {
 }
 
 private fun <T> decode(response: Response, ser: KSerializer<T>): T {
-    val text = response.body?.string().orEmpty()
+    // 204 and other empty answers decode as JSON null (only JsonElement callers expect them).
+    val text = response.body?.string().orEmpty().ifBlank { "null" }
     if (!response.isSuccessful) {
         val code = runCatching { ApiJson.decodeFromString(ApiError.serializer(), text).error }.getOrDefault("")
         throw HttpException(response.code, code)

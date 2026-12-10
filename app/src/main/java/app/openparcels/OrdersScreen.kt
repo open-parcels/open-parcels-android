@@ -164,6 +164,16 @@ fun OrderDetail(app: App, id: String, onBack: (() -> Unit)?, onParcel: (String) 
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     val locale = Locale.getDefault()
+    val pending by app.repo.pendingTargets.collectAsStateWithLifecycle(emptyList())
+    val editable = remember { canEdit(app.tokens.current()) }
+    val scope = rememberCoroutineScope()
+    var renaming by remember { mutableStateOf(false) }
+    if (renaming) {
+        RenameDialog(order?.label, { renaming = false }) { label ->
+            renaming = false
+            scope.launch { app.repo.edit(Change.OrderLabel(id, label)) }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(order?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
@@ -186,6 +196,7 @@ fun OrderDetail(app: App, id: String, onBack: (() -> Unit)?, onParcel: (String) 
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(o.title, style = MaterialTheme.typography.titleLarge)
                                 StatusChip(orderLook(o.status))
+                                if (id in pending) PendingMarker()
                                 Text("${o.shop} · ${o.orderNumber}", style = MaterialTheme.typography.bodyMedium)
                                 formatDate(o.placedAt, zone, locale)?.let { Text(stringResource(R.string.placed_on, it), style = MaterialTheme.typography.bodySmall) }
                                 o.returnUntil?.let { formatDate(it, zone, locale) }?.let {
@@ -202,6 +213,16 @@ fun OrderDetail(app: App, id: String, onBack: (() -> Unit)?, onParcel: (String) 
                             }
                         }
                     }
+                }
+                item(key = "actions") {
+                    ActionsCard(
+                        editable,
+                        listOf(
+                            R.string.rename to { renaming = true },
+                            (if (o.archived) R.string.unarchive else R.string.archive) to
+                                { scope.launch { app.repo.edit(Change.OrderArchived(id, !o.archived)) } },
+                        ),
+                    )
                 }
                 o.url?.let { url ->
                     item(key = "shop") {

@@ -52,7 +52,7 @@ class App : Application(), SingletonImageLoader.Factory {
         )
         signedInState.value = tokens.current() != null
         api = Api(http, tokens)
-        repo = Repository(api, db.dao())
+        repo = Repository(api, db.dao()) { SyncWorker.runNow(this) }
         online = Connectivity(this) { SyncWorker.runNow(this) }
         if (signedInState.value) SyncWorker.schedule(this)
     }
@@ -109,49 +109,6 @@ class App : Application(), SingletonImageLoader.Factory {
 }
 
 enum class LoginEnd { NONE, ENDED, PASSWORD_NOW_NEEDED }
-
-sealed interface SyncState {
-    data object Idle : SyncState
-    data object Running : SyncState
-    data class Failed(val offline: Boolean) : SyncState
-}
-
-/** Fills the offline copy from the server. One sync at a time. */
-class Repository(private val api: Api, private val dao: CacheDao) {
-    private val mutex = Mutex()
-    private val stateFlow = MutableStateFlow<SyncState>(SyncState.Idle)
-    val state: StateFlow<SyncState> = stateFlow.asStateFlow()
-    val lastSync = dao.meta(META_LAST_SYNC)
-
-    suspend fun syncAll(): Boolean = mutex.withLock {
-        stateFlow.value = SyncState.Running
-        try {
-            val parcels = api.parcels()
-            val orders = api.orders()
-            dao.replaceParcels(parcels.map { it.toRow(full = false) })
-            dao.replaceOrders(orders.map { it.toRow() })
-            dao.putMeta(MetaRow(META_LAST_SYNC, Instant.now().toString()))
-            stateFlow.value = SyncState.Idle
-            true
-        } catch (e: IOException) {
-            stateFlow.value = SyncState.Failed(offline = e !is HttpException)
-            false
-        }
-    }
-
-    /** Fetches one parcel's full history into the copy; offline the cached one stays. */
-    suspend fun refreshParcel(id: String) {
-        try {
-            dao.upsertParcels(listOf(api.parcel(id).toRow(full = true)))
-        } catch (_: IOException) {
-            // Shown from the offline copy.
-        }
-    }
-
-    private companion object {
-        const val META_LAST_SYNC = "last_sync"
-    }
-}
 
 /** Whether the device has a validated network; a sync runs as soon as one comes back. */
 class Connectivity(context: Context, private val onBack: () -> Unit) {
