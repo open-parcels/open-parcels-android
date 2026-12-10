@@ -27,11 +27,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +50,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -69,6 +72,17 @@ fun SignInScreen(app: App) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Pair<Int, String?>?>(null) }
     val scope = rememberCoroutineScope()
+    var openForReading by remember { mutableStateOf(false) }
+    LaunchedEffect(server) {
+        openForReading = false
+        val url = normalizeServer(server) ?: return@LaunchedEffect
+        delay(600)
+        openForReading = try {
+            Api.Logins.session(app.api.http, url).openForReading
+        } catch (_: IOException) {
+            false
+        }
+    }
 
     fun submit() {
         val url = normalizeServer(server)
@@ -135,7 +149,10 @@ fun SignInScreen(app: App) {
                 Switch(reader, { reader = it })
             }
             val ended by app.loginEnded.collectAsStateWithLifecycle()
-            if (ended && error == null) Text(stringResource(R.string.login_ended), color = MaterialTheme.colorScheme.error)
+            if (ended != LoginEnd.NONE && error == null) {
+                val message = if (ended == LoginEnd.PASSWORD_NOW_NEEDED) R.string.password_now_needed else R.string.login_ended
+                Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+            }
             AnimatedVisibility(error != null) {
                 val (res, arg) = error ?: (R.string.error_unreachable to null)
                 Text(
@@ -149,6 +166,19 @@ fun SignInScreen(app: App) {
                     Text("  " + stringResource(R.string.signing_in))
                 } else {
                     Text(stringResource(R.string.sign_in))
+                }
+            }
+            AnimatedVisibility(openForReading) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        {
+                            val url = normalizeServer(server)
+                            if (url != null) app.onSignedIn(anonymousCredentials(url.toString()))
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                    ) { Text(stringResource(R.string.continue_anonymous)) }
+                    Text(stringResource(R.string.anonymous_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

@@ -15,6 +15,13 @@ data class Credentials(
     val accessExpiresAt: String,
     val refreshToken: String,
     val loginId: String,
+    /** No login at all: the server lets anyone read (`reader_required` false). No tokens, no refresh. */
+    val anonymous: Boolean = false,
+)
+
+/** Read-only access to a server that needs no password for reading. */
+fun anonymousCredentials(server: String) = Credentials(
+    server = server, role = "reader", accessToken = "", accessExpiresAt = "", refreshToken = "", loginId = "", anonymous = true,
 )
 
 interface CredentialStorage {
@@ -48,7 +55,8 @@ class TokenManager(
     private val storage: CredentialStorage,
     private val refresher: Refresher,
     private val now: () -> Instant = Instant::now,
-    private val onLoginEnded: () -> Unit = {},
+    /** Called with true when an anonymous reader was refused (the server now wants a password). */
+    private val onLoginEnded: (anonymous: Boolean) -> Unit = {},
 ) {
     private val mutex = Mutex()
 
@@ -61,9 +69,10 @@ class TokenManager(
 
     fun signOut() = storage.clear()
 
-    /** A usable access token, refreshing when it is (nearly) expired. Null when signed out. */
+    /** A usable access token, refreshing when it is (nearly) expired. Null when signed out or anonymous. */
     suspend fun accessToken(): String? = mutex.withLock {
         val creds = storage.load() ?: return null
+        if (creds.anonymous) return null
         if (!expiresSoon(creds.accessExpiresAt)) return creds.accessToken
         refreshLocked(creds).accessToken
     }
@@ -74,6 +83,11 @@ class TokenManager(
      */
     suspend fun afterRejected(rejected: String): String? = mutex.withLock {
         val creds = storage.load() ?: return null
+        if (creds.anonymous) {
+            storage.clear()
+            onLoginEnded(true)
+            throw LoginEndedException()
+        }
         if (creds.accessToken != rejected) return creds.accessToken
         refreshLocked(creds).accessToken
     }
@@ -83,7 +97,7 @@ class TokenManager(
             refresher.refresh(creds.server, creds.refreshToken)
         } catch (e: LoginEndedException) {
             storage.clear()
-            onLoginEnded()
+            onLoginEnded(false)
             throw e
         }
         val next = issued.toCredentials(creds.server)

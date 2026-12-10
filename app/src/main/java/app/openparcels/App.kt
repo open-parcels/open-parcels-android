@@ -35,8 +35,8 @@ class App : Application(), SingletonImageLoader.Factory {
     val signedIn: StateFlow<Boolean> = signedInState.asStateFlow()
 
     /** The server ended the login (e.g. its refresh token was used twice): say so at sign-in. */
-    private val loginEndedState = MutableStateFlow(false)
-    val loginEnded: StateFlow<Boolean> = loginEndedState.asStateFlow()
+    private val loginEndedState = MutableStateFlow(LoginEnd.NONE)
+    val loginEnded: StateFlow<LoginEnd> = loginEndedState.asStateFlow()
 
     override fun onCreate() {
         super.onCreate()
@@ -45,8 +45,8 @@ class App : Application(), SingletonImageLoader.Factory {
         tokens = TokenManager(
             storage = TokenStore(this),
             refresher = { server, refresh -> Api.Logins.refresh(http, server, refresh) },
-            onLoginEnded = {
-                loginEndedState.value = true
+            onLoginEnded = { anonymous ->
+                loginEndedState.value = if (anonymous) LoginEnd.PASSWORD_NOW_NEEDED else LoginEnd.ENDED
                 signedInState.value = false
             },
         )
@@ -59,7 +59,7 @@ class App : Application(), SingletonImageLoader.Factory {
 
     fun onSignedIn(credentials: Credentials) {
         tokens.signIn(credentials)
-        loginEndedState.value = false
+        loginEndedState.value = LoginEnd.NONE
         prefs(this).edit { putString(KEY_SERVER, credentials.server) }
         signedInState.value = true
         SyncWorker.schedule(this)
@@ -69,7 +69,7 @@ class App : Application(), SingletonImageLoader.Factory {
     /** Ends the login on the server when reachable, then forgets the tokens and the offline copy. */
     suspend fun signOut() {
         val creds = tokens.current()
-        if (creds != null) {
+        if (creds != null && !creds.anonymous) {
             try {
                 Api.Logins.logout(api.http, creds.server, creds.refreshToken)
             } catch (_: IOException) {
@@ -107,6 +107,8 @@ class App : Application(), SingletonImageLoader.Factory {
         fun of(context: Context) = context.applicationContext as App
     }
 }
+
+enum class LoginEnd { NONE, ENDED, PASSWORD_NOW_NEEDED }
 
 sealed interface SyncState {
     data object Idle : SyncState

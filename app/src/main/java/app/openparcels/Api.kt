@@ -54,6 +54,12 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager) {
             }
         }
 
+        /** `GET /api/v1/session` without credentials: may this server be read without a password? */
+        suspend fun session(http: OkHttpClient, server: HttpUrl): SessionInfo = withContext(Dispatchers.IO) {
+            http.newCall(Request.Builder().url(server.api("api/v1/session")).build()).execute()
+                .use { decode(it, SessionInfo.serializer()) }
+        }
+
         suspend fun logout(http: OkHttpClient, server: String, refreshToken: String) {
             val url = (normalizeServer(server) ?: throw LoginEndedException()).api("api/v1/logins/logout")
             val body = buildJsonObject { put("refresh_token", refreshToken) }.toString()
@@ -95,16 +101,21 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager) {
             ?.addPathSegments("api/v1/orders")?.addPathSegment(id)?.addPathSegment("picture")?.build()?.toString()
 
     private suspend fun <T> get(url: HttpUrl, ser: KSerializer<T>): T = withContext(Dispatchers.IO) {
-        val token = tokens.accessToken() ?: throw LoginEndedException()
+        val creds = tokens.current() ?: throw LoginEndedException()
+        val token = if (creds.anonymous) null else tokens.accessToken() ?: throw LoginEndedException()
         val first = http.newCall(authed(url, token)).execute()
         if (first.code != 401) return@withContext first.use { decode(it, ser) }
         first.close()
-        val retry = tokens.afterRejected(token) ?: throw LoginEndedException()
+        // Anonymous: afterRejected ends the "login" and throws, back to the sign-in screen.
+        val retry = tokens.afterRejected(token.orEmpty()) ?: throw LoginEndedException()
         http.newCall(authed(url, retry)).execute().use { decode(it, ser) }
     }
 
-    private fun authed(url: HttpUrl, token: String) =
-        Request.Builder().url(url).header("Authorization", "Bearer $token").build()
+    private fun authed(url: HttpUrl, token: String?): Request {
+        val builder = Request.Builder().url(url)
+        if (token != null) builder.header("Authorization", "Bearer $token")
+        return builder.build()
+    }
 
     companion object {
         fun client(): OkHttpClient = OkHttpClient.Builder()

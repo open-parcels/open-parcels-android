@@ -68,7 +68,7 @@ class TokenManagerTest {
     fun endedLoginClearsTokens() = runTest {
         val storage = MemoryStorage(creds("a", "r", now.minusSeconds(1)))
         var ended = false
-        val manager = TokenManager(storage, { _, _ -> throw LoginEndedException() }, { now }, { ended = true })
+        val manager = TokenManager(storage, { _, _ -> throw LoginEndedException() }, { now }, { anonymous -> ended = !anonymous })
         try {
             manager.accessToken()
         } catch (_: LoginEndedException) {
@@ -86,5 +86,42 @@ class TokenManagerTest {
         } catch (_: java.io.IOException) {
         }
         assertEquals("r", storage.value?.refreshToken)
+    }
+
+    @Test
+    fun anonymousSendsNoTokenAndNeverRefreshes() = runTest {
+        val storage = MemoryStorage(anonymousCredentials("https://p.example/"))
+        val manager = TokenManager(storage, { _, _ -> error("no refresh in anonymous mode") }, { now })
+        assertNull(manager.accessToken())
+        assertTrue(storage.value!!.anonymous)
+    }
+
+    @Test
+    fun anonymousRefusedEndsWithPasswordNeeded() = runTest {
+        val storage = MemoryStorage(anonymousCredentials("https://p.example/"))
+        var reason: Boolean? = null
+        val manager = TokenManager(storage, { _, _ -> error("no refresh in anonymous mode") }, { now }, { reason = it })
+        try {
+            manager.afterRejected("")
+        } catch (_: LoginEndedException) {
+        }
+        assertNull(storage.value)
+        assertEquals(true, reason)
+    }
+
+    @Test
+    fun signingInReplacesAnonymousMode() = runTest {
+        val storage = MemoryStorage(anonymousCredentials("https://p.example/"))
+        val manager = TokenManager(storage, { _, _ -> error("unexpected") }, { now })
+        manager.signIn(issued(1, now.plusSeconds(900)).toCredentials("https://p.example/"))
+        assertEquals("access-1", manager.accessToken())
+    }
+
+    @Test
+    fun sessionDecidesTheOffer() {
+        val open = ApiJson.decodeFromString(SessionInfo.serializer(),
+            """{"authenticated":false,"method":"anonymous","role":"reader","scopes":["read"],"csrf_token":"x","reader_required":false,"setup_required":false,"reader_password_notice":true}""")
+        assertTrue(open.openForReading)
+        assertTrue(!open.copy(readerRequired = true).openForReading)
     }
 }

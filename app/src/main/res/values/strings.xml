@@ -98,4 +98,8 @@
     <string name="step_in_transit">On its way</string>
     <string name="step_out_for_delivery">Out for delivery</string>
     <string name="step_delivered">Delivered</string>
+    <string name="continue_anonymous">Continue without signing in (read only)</string>
+    <string name="anonymous_hint">This server lets anyone who reaches it read. Sign in with the admin password to get more.</string>
+    <string name="password_now_needed">This server now needs a password. Sign in to continue.</string>
+    <string name="read_only_no_sign_in">Read only, no sign-in</string>
 </resources>

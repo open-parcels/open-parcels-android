@@ -46,15 +46,22 @@ fun SettingsScreen(app: App) {
             Text(stringResource(R.string.tab_settings), style = MaterialTheme.typography.headlineSmall)
             Section(stringResource(R.string.server)) {
                 Text(creds?.server.orEmpty(), style = MaterialTheme.typography.bodyLarge)
-                val role = if (creds?.role == "reader") R.string.role_reader else R.string.role_admin
-                Text(stringResource(R.string.signed_in_as, stringResource(role)), style = MaterialTheme.typography.bodyMedium)
-                Text(stringResource(R.string.sign_out_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(
-                    { signingOut = true; scope.launch { app.signOut() } },
-                    enabled = !signingOut,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.sign_out)) }
+                if (creds?.anonymous == true) {
+                    Text(stringResource(R.string.read_only_no_sign_in), style = MaterialTheme.typography.bodyMedium)
+                    Button({ signingOut = true; scope.launch { app.signOut() } }, enabled = !signingOut, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.sign_in))
+                    }
+                } else {
+                    val role = if (creds?.role == "reader") R.string.role_reader else R.string.role_admin
+                    Text(stringResource(R.string.signed_in_as, stringResource(role)), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.sign_out_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(
+                        { signingOut = true; scope.launch { app.signOut() } },
+                        enabled = !signingOut,
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.sign_out)) }
+                }
             }
             Section(stringResource(R.string.sync_now)) {
                 val last = formatDateTime(lastSync, ZoneId.systemDefault(), Locale.getDefault())

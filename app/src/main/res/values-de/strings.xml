@@ -97,4 +97,8 @@
     <string name="step_in_transit">Unterwegs</string>
     <string name="step_out_for_delivery">In Zustellung</string>
     <string name="step_delivered">Zugestellt</string>
+    <string name="continue_anonymous">Ohne Anmeldung fortfahren (nur lesen)</string>
+    <string name="anonymous_hint">Dieser Server lässt jeden lesen, der ihn erreicht. Mit dem Admin-Passwort anmelden für mehr.</string>
+    <string name="password_now_needed">Dieser Server braucht jetzt ein Passwort. Melde dich an, um fortzufahren.</string>
+    <string name="read_only_no_sign_in">Nur lesen, ohne Anmeldung</string>
 </resources>

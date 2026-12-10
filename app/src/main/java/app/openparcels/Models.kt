@@ -170,3 +170,15 @@ enum class ParcelView { ACTIVE, DELIVERED, ARCHIVED;
         ARCHIVED -> p.archivedAt != null
     }
 }
+
+@Serializable
+data class SessionInfo(
+    val authenticated: Boolean = false,
+    val method: String = "anonymous",
+    val role: String = "reader",
+    @SerialName("reader_required") val readerRequired: Boolean = true,
+    @SerialName("setup_required") val setupRequired: Boolean = false,
+) {
+    /** Reading works without any sign-in. */
+    val openForReading: Boolean get() = !readerRequired && !setupRequired
+}
