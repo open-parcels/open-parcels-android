@@ -1,15 +1,15 @@
 package app.openparcels
 
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.MutableSharedFlow
+import androidx.room.withTransaction
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.builtins.ListSerializer
 import java.io.IOException
 import java.time.Instant
 
@@ -20,37 +20,77 @@ sealed interface SyncState {
 }
 
 /**
- * Fills the offline copy from the server and sends the queued changes first. One sync at a time.
- * A change the server refuses (gone, invalid, duplicate) is dropped: the server's version wins
- * and [notices] tells the UI.
+ * Runs one sync with its state: Running while [block] runs, then Idle, or Failed for a network,
+ * server, database or decoding error. A cancelled sync never stays "Running".
  */
-class Repository(private val api: Api, private val dao: CacheDao, private val onQueued: () -> Unit = {}) {
+suspend fun trackSync(state: MutableStateFlow<SyncState>, block: suspend () -> Unit): Boolean {
+    state.value = SyncState.Running
+    try {
+        block()
+        state.value = SyncState.Idle
+        return true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: IOException) {
+        state.value = SyncState.Failed(offline = e !is HttpException)
+        return false
+    } catch (e: Exception) {
+        // A database or decoding failure must not crash the worker or freeze "Syncing…".
+        state.value = SyncState.Failed(offline = false)
+        return false
+    } finally {
+        if (state.value == SyncState.Running) state.value = SyncState.Failed(offline = true)
+    }
+}
+
+/** What one queued change's failure means for the queue. */
+enum class Outcome { SENT, DROP, RETRY_LATER, STOP }
+
+/**
+ * How the queue treats a server answer for [change]: refusals that mean "never" drop it (a delete
+ * of something already gone counts as done), a lost network stops the flush, the login problem
+ * goes up, anything else is tried again later and parked after [MAX_ATTEMPTS].
+ */
+fun outcomeOf(change: Change, error: IOException): Outcome = when {
+    error is LoginEndedException -> Outcome.STOP
+    error !is HttpException -> Outcome.STOP
+    error.status == 404 && (change is Change.DeleteParcel || change is Change.DeleteOrder) -> Outcome.SENT
+    error.status == 401 -> Outcome.STOP
+    error.status in setOf(400, 404, 409, 422) -> Outcome.DROP
+    else -> Outcome.RETRY_LATER
+}
+
+/** The pending row after a failed try: one more attempt, parked when there were too many. */
+fun afterFailure(row: PendingRow, code: String): PendingRow {
+    val attempts = row.attempts + 1
+    return row.copy(attempts = attempts, parked = attempts >= MAX_ATTEMPTS, lastError = code)
+}
+
+/**
+ * Fills the offline copy from the server and sends the queued changes first. One sync at a time;
+ * a sync asked for while one runs runs once more afterwards. Runs in the app's scope, so leaving
+ * a screen never leaves it half done.
+ */
+class Repository(
+    private val api: Api,
+    private val db: CacheDb,
+    private val scope: CoroutineScope,
+    private val onQueued: () -> Unit = {},
+) {
+    private val dao = db.dao()
     private val mutex = Mutex()
+    @Volatile private var rerun = false
     private val stateFlow = MutableStateFlow<SyncState>(SyncState.Idle)
     val state: StateFlow<SyncState> = stateFlow.asStateFlow()
     val lastSync = dao.meta(META_LAST_SYNC)
     val pendingTargets = dao.pendingTargets()
+    val pending = dao.pendingFlow()
 
-    private val noticeFlow = MutableSharedFlow<Int>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    val notices: SharedFlow<Int> = noticeFlow.asSharedFlow()
-
-    suspend fun syncAll(): Boolean = mutex.withLock {
-        stateFlow.value = SyncState.Running
-        try {
-            flushLocked()
-            val parcels = api.parcels()
-            val orders = api.orders()
-            val queue = dao.pending().map { it.change() }
-            dao.replaceParcels(overlayParcels(parcels, queue).map { it.toRow(full = false) })
-            dao.replaceOrders(overlayOrders(orders, queue).map { it.toRow() })
-            syncExtras()
-            dao.putMeta(MetaRow(META_LAST_SYNC, Instant.now().toString()))
-            stateFlow.value = SyncState.Idle
-            true
-        } catch (e: IOException) {
-            stateFlow.value = SyncState.Failed(offline = e !is HttpException)
-            false
-        }
+    /** A message for the snackbar, kept until shown (also when a background sync produced it). */
+    private val noticeState = MutableStateFlow<Int?>(null)
+    val notice: StateFlow<Int?> = noticeState.asStateFlow()
+    fun noticeShown() {
+        noticeState.value = null
     }
 
     val carriers = dao.meta(META_CARRIERS)
@@ -62,6 +102,48 @@ class Repository(private val api: Api, private val dao: CacheDao, private val on
     fun cached(key: String) = dao.meta("json:$key")
 
     suspend fun store(key: String, json: String) = dao.putMeta(MetaRow("json:$key", json))
+
+    /** The server id a parcel added offline got, once sent. */
+    fun swappedId(local: String) = dao.meta("swap:$local")
+
+    /** Starts a sync in the app's scope (pull to refresh, "Sync now"). */
+    fun syncNow() {
+        scope.launch { syncAll() }
+    }
+
+    suspend fun syncAll(): Boolean {
+        if (mutex.isLocked) {
+            rerun = true
+            return false
+        }
+        var ok: Boolean
+        do {
+            rerun = false
+            ok = mutex.withLock { syncOnce() }
+        } while (rerun)
+        return ok
+    }
+
+    private suspend fun syncOnce(): Boolean = trackSync(stateFlow) {
+        if (!flushLocked()) {
+            // The server is not reachable: keep the copy and the queue as they are.
+            throw IOException("server not reachable")
+        }
+        val parcels = api.parcels()
+        val orders = api.orders()
+        val queue = dao.pending().map { it.change() }
+        val labelMode = labelMode()
+        db.withTransaction {
+            dao.replaceParcels(overlayParcels(parcels, queue, labelMode))
+            dao.replaceOrders(overlayOrders(orders, queue).map { it.toRow() })
+        }
+        syncExtras()
+        dao.putMeta(MetaRow(META_LAST_SYNC, Instant.now().toString()))
+    }
+
+    private suspend fun labelMode(): String =
+        dao.metaNow(META_SETTINGS)?.let { runCatching { ApiJson.decodeFromString(AppSettings.serializer(), it).parcelLabel }.getOrNull() }
+            ?: "tracking_number"
 
     /** Carrier names and logos, map layers and settings: kept as JSON for offline use. */
     private suspend fun syncExtras() {
@@ -83,40 +165,96 @@ class Repository(private val api: Api, private val dao: CacheDao, private val on
     /** A sync soon, through the worker (after an admin change that alters what lists show). */
     fun syncAllLater() = onQueued()
 
-    /** Applies [change] to the offline copy now and queues it for the server. */
-    suspend fun edit(change: Change) {
-        when (change) {
-            is Change.AddParcel -> dao.upsertParcels(listOf(placeholderParcel(change).toRow(full = false)))
-            is Change.ParcelLabel, is Change.ParcelArchived, is Change.ParcelManualStatus ->
-                dao.parcelNow(change.target)?.let { row -> dao.upsertParcels(listOf(applyTo(row.parcel(), change).toRow(row.full))) }
-            is Change.OrderLabel, is Change.OrderArchived ->
-                dao.orderNow(change.target)?.let { row -> dao.upsertOrders(listOf(applyTo(row.order(), change).toRow())) }
-            is Change.DeleteParcel -> dao.deleteParcel(change.target)
-            is Change.DeleteOrder -> dao.deleteOrder(change.target)
-        }
-        if (change is Change.DeleteParcel && isLocalId(change.target)) {
-            // Never sent: forget the add and everything queued for it.
-            dao.pending().filter { it.target == change.target }.forEach { dao.dequeue(it.seq) }
-            return
-        }
-        dao.enqueue(change.toPending())
-        onQueued()
+    /** Applies [change] to the copy and queues it, in one transaction, in the app's scope. */
+    fun submit(change: Change) {
+        scope.launch { edit(change) }
     }
 
-    /** Sends the queue in order; stops at the first network error and keeps the rest. */
-    private suspend fun flushLocked() {
+    suspend fun edit(change: Change) {
+        val labelMode = labelMode()
+        val queued = db.withTransaction {
+            when (change) {
+                is Change.AddParcel -> dao.upsertParcels(listOf(placeholderParcel(change).toRow(full = false)))
+                is Change.ParcelLabel, is Change.ParcelArchived, is Change.ParcelManualStatus ->
+                    dao.parcelNow(change.target)?.let { row ->
+                        dao.upsertParcels(listOf(applyTo(row.parcel(), change, labelMode = labelMode).toRow(row.full)))
+                    }
+                is Change.OrderLabel, is Change.OrderArchived ->
+                    dao.orderNow(change.target)?.let { row -> dao.upsertOrders(listOf(applyTo(row.order(), change).toRow())) }
+                is Change.DeleteParcel -> dao.deleteParcel(change.target)
+                is Change.DeleteOrder -> dao.deleteOrder(change.target)
+            }
+            if (change is Change.DeleteParcel && isLocalId(change.target)) {
+                // Never sent: forget the add and everything queued for it.
+                dao.pending().filter { it.target == change.target }.forEach { dao.dequeue(it.seq) }
+                false
+            } else {
+                dao.enqueue(change.toPending())
+                true
+            }
+        }
+        if (queued) onQueued()
+    }
+
+    /** Throws a parked change away; the next sync shows the server's version again. */
+    fun discard(seq: Long) {
+        scope.launch {
+            dao.dequeue(seq)
+            onQueued()
+        }
+    }
+
+    /**
+     * Sends the queue in order. Returns false when the server could not be reached (nothing
+     * fetched then). A change that keeps failing is parked so it no longer blocks the others.
+     */
+    private suspend fun flushLocked(): Boolean {
         for (row in dao.pending()) {
+            if (row.parked) continue
             // Re-read: an earlier AddParcel may have given this change its server id.
-            val change = dao.pending().firstOrNull { it.seq == row.seq }?.change() ?: continue
+            val current = dao.pending().firstOrNull { it.seq == row.seq } ?: continue
+            val change = current.change()
             try {
                 send(change)
-            } catch (e: HttpException) {
-                if (e.status !in REFUSED) throw e
-                if (change is Change.AddParcel) dao.deleteParcel(change.target)
-                noticeFlow.tryEmit(R.string.change_refused)
+                dao.dequeue(row.seq)
+            } catch (e: IOException) {
+                when (outcomeOf(change, e)) {
+                    Outcome.SENT -> dao.dequeue(row.seq)
+                    Outcome.DROP -> {
+                        if (change is Change.AddParcel && e is HttpException && e.status == 409 && recoverDuplicate(change)) {
+                            dao.dequeue(row.seq)
+                        } else {
+                            if (change is Change.AddParcel) dao.deleteParcel(change.target)
+                            dao.dequeue(row.seq)
+                            noticeState.value = R.string.change_refused
+                        }
+                    }
+                    Outcome.RETRY_LATER -> {
+                        dao.updatePending(listOf(afterFailure(current, (e as? HttpException)?.code?.ifEmpty { null } ?: "HTTP ${(e as? HttpException)?.status}")))
+                        // Later changes may depend on this one: try them on the next sync.
+                        return true
+                    }
+                    Outcome.STOP -> if (e is HttpException || e is LoginEndedException) throw e else return false
+                }
             }
-            dao.dequeue(row.seq)
         }
+        return true
+    }
+
+    /**
+     * A parcel "already tracked" after an add whose answer was lost: find it by its number and
+     * hand the later queued changes over to it instead of dropping them.
+     */
+    private suspend fun recoverDuplicate(add: Change.AddParcel): Boolean {
+        val found = try {
+            api.findParcels(add.trackingNumber).firstOrNull { it.trackingNumber.equals(add.trackingNumber, ignoreCase = true) }
+        } catch (_: IOException) {
+            null
+        } ?: return false
+        dao.deleteParcel(add.target)
+        dao.upsertParcels(listOf(found.toRow(full = false)))
+        retarget(add.target, found.id)
+        return true
     }
 
     private suspend fun send(change: Change) {
@@ -125,8 +263,10 @@ class Repository(private val api: Api, private val dao: CacheDao, private val on
         }
         val body = requestBody(change)
         when (change) {
-            is Change.ParcelLabel, is Change.ParcelArchived, is Change.ParcelManualStatus ->
-                dao.upsertParcels(listOf(api.patchParcel(change.target, body).toRow(full = false)))
+            is Change.ParcelLabel, is Change.ParcelArchived, is Change.ParcelManualStatus -> {
+                val updated = api.patchParcel(change.target, body)
+                dao.upsertParcels(listOf(mergeListParcel(dao.parcelNow(updated.id), updated)))
+            }
             is Change.OrderLabel, is Change.OrderArchived ->
                 dao.upsertOrders(listOf(api.patchOrder(change.target, body).toRow()))
             is Change.DeleteParcel -> api.write("DELETE", "api/v1/parcels/${change.target}")
@@ -140,32 +280,32 @@ class Repository(private val api: Api, private val dao: CacheDao, private val on
         }
     }
 
-    /** Later queued changes to a just-created parcel now name its server id. */
+    /** Later queued changes to a just-created parcel now name its server id; open screens follow. */
     private suspend fun retarget(local: String, real: String) {
+        dao.putMeta(MetaRow("swap:$local", real))
         val moved = dao.pending().filter { it.target == local && it.change() !is Change.AddParcel }.map { row ->
-            val c = when (val old = row.change()) {
-                is Change.ParcelLabel -> old.copy(target = real)
-                is Change.ParcelArchived -> old.copy(target = real)
-                is Change.ParcelManualStatus -> old.copy(target = real)
-                is Change.DeleteParcel -> old.copy(target = real)
-                else -> old
-            }
-            c.toPending().copy(seq = row.seq)
+            row.copy(target = real, json = ApiJson.encodeToString(Change.serializer(), retargeted(row.change(), real)))
         }
         if (moved.isNotEmpty()) dao.updatePending(moved)
     }
 
-    /** Fetches one parcel's full history into the copy; offline the cached one stays. */
+    /** Fetches one parcel's full detail into the copy; offline the cached one stays. */
     suspend fun refreshParcel(id: String) {
         if (isLocalId(id)) return
         try {
             val queue = dao.pending().map { it.change() }.filter { it.target == id }
-            val fresh = queue.fold(api.parcel(id)) { acc, c -> applyTo(acc, c) }
+            val labelMode = labelMode()
+            val fresh = queue.fold(api.parcel(id)) { acc, c -> applyTo(acc, c, labelMode = labelMode) }
             dao.upsertParcels(listOf(fresh.toRow(full = true)))
+        } catch (e: HttpException) {
+            if (e.status == 404) dao.deleteParcel(id)
         } catch (_: IOException) {
             // Shown from the offline copy.
         }
     }
+
+    /** Forgets everything of the previous login: copy, queue, kept pages. */
+    suspend fun clear() = dao.clearAll()
 
     private companion object {
         const val META_LAST_SYNC = "last_sync"
@@ -173,8 +313,14 @@ class Repository(private val api: Api, private val dao: CacheDao, private val on
         const val META_MAP_LAYERS = "map_layers"
         const val META_SETTINGS = "settings"
         const val META_RETURNS = "returns"
-
-        /** Answers that mean "never": the change is dropped. Others (5xx, 401) retry later. */
-        val REFUSED = setOf(400, 404, 409, 422)
     }
+}
+
+/** [change] aimed at [target] instead (after an offline add got its server id). */
+fun retargeted(change: Change, target: String): Change = when (change) {
+    is Change.ParcelLabel -> change.copy(target = target)
+    is Change.ParcelArchived -> change.copy(target = target)
+    is Change.ParcelManualStatus -> change.copy(target = target)
+    is Change.DeleteParcel -> change.copy(target = target)
+    else -> change
 }

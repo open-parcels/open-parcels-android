@@ -78,8 +78,8 @@ fun requestBody(change: Change): String = kotlinx.serialization.json.buildJsonOb
 }.toString()
 
 /** What the parcel looks like with [change] applied (the server would answer much the same). */
-fun applyTo(p: Parcel, change: Change, now: Instant = Instant.now()): Parcel = when (change) {
-    is Change.ParcelLabel -> p.copy(label = change.label, displayName = change.label ?: p.displayName)
+fun applyTo(p: Parcel, change: Change, now: Instant = Instant.now(), labelMode: String = "tracking_number"): Parcel = when (change) {
+    is Change.ParcelLabel -> p.copy(label = change.label, displayName = change.label ?: defaultParcelName(p, labelMode))
     is Change.ParcelArchived -> p.copy(archivedAt = if (change.archived) p.archivedAt ?: now.toString() else null)
     is Change.ParcelManualStatus -> {
         val status = change.status ?: p.carrierStatus ?: p.status
@@ -89,10 +89,20 @@ fun applyTo(p: Parcel, change: Change, now: Instant = Instant.now()): Parcel = w
 }
 
 fun applyTo(o: Order, change: Change): Order = when (change) {
-    is Change.OrderLabel -> o.copy(label = change.label, displayName = change.label ?: o.displayName)
-    is Change.OrderArchived -> o.copy(archived = change.archived == true)
+    // Without a label the server names the order after its shop and number; shown that way until the sync.
+    is Change.OrderLabel -> o.copy(label = change.label, displayName = change.label ?: "")
+    is Change.OrderArchived -> when (change.archived) {
+        true -> o.copy(archived = true, archiveMode = "archived")
+        false -> o.copy(archived = false, archiveMode = "kept")
+        // Automatic: archived once every parcel is (the cancelled/refunded rule waits for the server).
+        null -> o.copy(archiveMode = "automatic", archived = o.parcels.isNotEmpty() && o.parcels.all { it.archivedAt != null })
+    }
     else -> o
 }
+
+/** The server's name for a parcel without a label (settings → default parcel label). */
+fun defaultParcelName(p: Parcel, labelMode: String): String =
+    if (labelMode == "items" && p.items.isNotEmpty()) p.items.joinToString(", ") { it.title }.take(100) else p.trackingNumber
 
 /** A parcel shown until the server has it: only what the user typed. */
 fun placeholderParcel(add: Change.AddParcel, now: Instant = Instant.now()) = Parcel(
@@ -106,10 +116,10 @@ fun placeholderParcel(add: Change.AddParcel, now: Instant = Instant.now()) = Par
 )
 
 /** Fetched parcels with the queued changes laid over them, so a sync never undoes an unsent edit. */
-fun overlayParcels(server: List<Parcel>, queue: List<Change>): List<Parcel> {
+fun overlayParcels(server: List<Parcel>, queue: List<Change>, labelMode: String = "tracking_number"): List<Parcel> {
     val added = queue.filterIsInstance<Change.AddParcel>().map { placeholderParcel(it) }
     val deleted = queue.filterIsInstance<Change.DeleteParcel>().map { it.target }.toSet()
-    return (server + added).filter { it.id !in deleted }.map { p -> queue.filter { it.target == p.id }.fold(p) { acc, c -> applyTo(acc, c) } }
+    return (server + added).filter { it.id !in deleted }.map { p -> queue.filter { it.target == p.id }.fold(p) { acc, c -> applyTo(acc, c, labelMode = labelMode) } }
 }
 
 fun overlayOrders(server: List<Order>, queue: List<Change>): List<Order> {
@@ -135,10 +145,13 @@ fun sortParcels(list: List<Parcel>, sort: ParcelSort, carrierName: (String) -> S
     ParcelSort.CARRIER -> list.sortedBy { carrierName(it.carrier).lowercase() }
 }
 
+/** As the server's order list sorts by status (orders/list-query.ts). */
+private val ORDER_STATUS_ORDER = listOf("ordered", "partly_shipped", "shipped", "partly_delivered", "delivered", "problem", "cancelled")
+
 fun sortOrders(list: List<Order>, sort: OrderSort): List<Order> = when (sort) {
     OrderSort.PLACED -> list.sortedByDescending { it.placedAt ?: it.updatedAt }
     OrderSort.NAME -> list.sortedBy { it.title.lowercase() }
-    OrderSort.STATUS -> list.sortedBy { it.status }
+    OrderSort.STATUS -> list.sortedBy { ORDER_STATUS_ORDER.indexOf(it.status).let { i -> if (i < 0) ORDER_STATUS_ORDER.size else i } }
     OrderSort.TOTAL -> list.sortedByDescending { it.total?.amount ?: -1.0 }
     OrderSort.RETURN_UNTIL -> list.sortedWith(compareBy(nullsLast()) { it.returnUntil })
 }

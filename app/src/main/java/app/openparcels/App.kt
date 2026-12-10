@@ -4,7 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
-import android.net.NetworkCapabilities
+import android.webkit.CookieManager
 import androidx.core.content.edit
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -13,14 +13,16 @@ import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
-import java.time.Instant
 
 /** The app's single objects: the offline copy, the login and the server client. */
 class App : Application(), SingletonImageLoader.Factory {
@@ -29,6 +31,9 @@ class App : Application(), SingletonImageLoader.Factory {
     lateinit var api: Api
     lateinit var repo: Repository
     lateinit var online: Connectivity
+
+    /** Work that must finish even when its screen goes away (sign-out, edits, syncs). */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** True while a login exists; false after sign-out or when the server ended the login. */
     private val signedInState = MutableStateFlow(false)
@@ -48,55 +53,77 @@ class App : Application(), SingletonImageLoader.Factory {
             onLoginEnded = { anonymous ->
                 loginEndedState.value = if (anonymous) LoginEnd.PASSWORD_NOW_NEEDED else LoginEnd.ENDED
                 signedInState.value = false
+                // The login is gone: so is what it could see, and anything queued for it.
+                scope.launch { forgetLocalData() }
             },
         )
         signedInState.value = tokens.current() != null
         AppTheme.load(this)
         Push.load(this)
-        api = Api(http, tokens)
-        repo = Repository(api, db.dao()) { SyncWorker.runNow(this) }
         online = Connectivity(this) { SyncWorker.runNow(this) }
+        api = Api(http, tokens) { answered -> online.serverAnswered(answered) }
+        repo = Repository(api, db, scope) { SyncWorker.runNow(this) }
         if (signedInState.value) SyncWorker.schedule(this)
     }
 
     fun onSignedIn(credentials: Credentials) {
+        val previous = prefs(this).getString(KEY_CACHE_OWNER, null)
+        val owner = cacheOwner(credentials)
         tokens.signIn(credentials)
         loginEndedState.value = LoginEnd.NONE
-        prefs(this).edit { putString(KEY_SERVER, credentials.server) }
-        signedInState.value = true
-        SyncWorker.schedule(this)
-        SyncWorker.runNow(this)
-        Push.reoffer(this)
+        prefs(this).edit {
+            putString(KEY_SERVER, credentials.server)
+            putString(KEY_CACHE_OWNER, owner)
+        }
+        scope.launch {
+            // Another server (or another kind of login): its data must not mix with the old copy.
+            if (previous != null && previous != owner) forgetLocalData()
+            signedInState.value = true
+            SyncWorker.schedule(this@App)
+            SyncWorker.runNow(this@App)
+            Push.reoffer(this@App)
+        }
     }
 
-    /** Ends the login on the server when reachable, then forgets the tokens and the offline copy. */
-    suspend fun signOut() {
+    /** Signs out in the app's scope: local data first, then the server's login when reachable. */
+    fun signOut() {
         val creds = tokens.current()
-        if (creds != null && !creds.anonymous) {
-            try {
-                Api.Logins.logout(api.http, creds.server, creds.refreshToken)
-            } catch (_: IOException) {
-                // Offline: the login ends by itself after 30 days without a refresh.
+        scope.launch {
+            Push.unregister(this@App)
+            tokens.signOut()
+            SyncWorker.cancel(this@App)
+            forgetLocalData()
+            signedInState.value = false
+            if (creds != null && !creds.anonymous) {
+                try {
+                    Api.Logins.logout(api.http, creds.server, creds.refreshToken)
+                } catch (_: IOException) {
+                    // Offline: the login ends by itself after 30 days without a refresh.
+                }
             }
         }
-        if (Push.enabled(this)) Push.disable(this)
-        tokens.signOut()
-        SyncWorker.cancel(this)
-        db.dao().clearAll()
+    }
+
+    /** The offline copy, the queue, pictures and sign-in cookies of carrier pages. */
+    suspend fun forgetLocalData() {
+        repo.clear()
         SingletonImageLoader.get(this).let { loader ->
             loader.memoryCache?.clear()
             loader.diskCache?.clear()
         }
-        signedInState.value = false
+        kotlinx.coroutines.withContext(Dispatchers.Main) {
+            CookieManager.getInstance().removeAllCookies(null)
+        }
     }
 
-    /** Pictures go through Coil with the bearer header and stay on disk for offline use. */
+    /** Pictures go through Coil (disk-cached for offline use); only the server's get the bearer header. */
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         val pictures = Api.client().newBuilder().addInterceptor { chain ->
+            val request = chain.request()
+            val server = tokens.current()?.server
+            if (!isServerUrl(server, request.url)) return@addInterceptor chain.proceed(request)
             val token = runBlocking { runCatching { tokens.accessToken() }.getOrNull() }
-            val request = chain.request().newBuilder()
-            if (token != null) request.header("Authorization", "Bearer $token")
-            chain.proceed(request.build())
+            chain.proceed(if (token != null) request.newBuilder().header("Authorization", "Bearer $token").build() else request)
         }.build()
         return ImageLoader.Builder(context)
             .components { add(OkHttpNetworkFetcherFactory(callFactory = { pictures })) }
@@ -107,36 +134,47 @@ class App : Application(), SingletonImageLoader.Factory {
 
     companion object {
         const val KEY_SERVER = "server"
+        private const val KEY_CACHE_OWNER = "cache_owner"
         fun prefs(context: Context) = context.getSharedPreferences("app", MODE_PRIVATE)
         fun of(context: Context) = context.applicationContext as App
+
+        /** Whose data the offline copy holds: the server and whether it is an anonymous reader. */
+        fun cacheOwner(c: Credentials): String =
+            (c.server.toHttpUrlOrNull()?.toString() ?: c.server) + if (c.anonymous) "#anonymous" else "#${c.role}"
     }
 }
 
 enum class LoginEnd { NONE, ENDED, PASSWORD_NOW_NEEDED }
 
-/** Whether the device has a validated network; a sync runs as soon as one comes back. */
+/**
+ * "Online" means the server answers, not that Android found the internet: a LAN-only server
+ * without internet must work. A network appearing triggers a sync; the requests themselves
+ * report whether the server answered.
+ */
 class Connectivity(context: Context, private val onBack: () -> Unit) {
     private val cm = context.getSystemService(ConnectivityManager::class.java)
-    private val state = MutableStateFlow(isOnline())
+    private val state = MutableStateFlow(cm.activeNetwork != null)
     val online: StateFlow<Boolean> = state.asStateFlow()
 
     init {
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                val now = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                val was = state.value
-                state.value = now
-                if (now && !was) onBack()
+            override fun onAvailable(network: Network) {
+                state.value = true
+                onBack()
             }
 
             override fun onLost(network: Network) {
-                state.value = isOnline()
+                state.value = cm.activeNetwork != null && cm.activeNetwork != network
             }
         })
     }
 
-    private fun isOnline(): Boolean {
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    /** Every request reports here: an answer means online, a failed connection offline. */
+    fun serverAnswered(answered: Boolean) {
+        if (answered && !state.value) {
+            state.value = true
+        } else if (!answered) {
+            state.value = false
+        }
     }
 }

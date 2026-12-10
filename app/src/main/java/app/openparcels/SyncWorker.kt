@@ -30,10 +30,11 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
         }
 
+        /** REPLACE: a request never waits behind a retry's backoff; a sync cut short just runs again. */
         fun runNow(context: Context) {
             if (App.of(context).tokens.current() == null) return
             val request = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(network).build()
-            WorkManager.getInstance(context).enqueueUniqueWork(ONCE, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(ONCE, ExistingWorkPolicy.REPLACE, request)
         }
 
         fun cancel(context: Context) {
