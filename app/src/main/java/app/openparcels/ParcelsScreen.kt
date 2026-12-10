@@ -196,12 +196,13 @@ fun ParcelRowView(app: App, p: Parcel, selected: Boolean, pending: Boolean, shar
             Modifier.clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Picture(app.api.parcelPictureUrl(p.id), Icons.Filled.ShoppingCart, Modifier.size(64.dp).sharedPicture(p.id, shared))
+            ParcelPicture(app, p, Modifier.size(64.dp).sharedPicture(p.id, shared))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(p.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    listOfNotNull(p.carrier.uppercase(locale), sub).joinToString(" · "),
+                    // As the web's card: the carrier's own words, else carrier and number; then the ETA.
+                    listOfNotNull(p.rawStatus ?: "${LocalCarriers.current.name(p.carrier)} · ${p.trackingNumber}", p.live?.stopsAway?.takeIf { !p.delivered }?.let { stopsAway(it) } ?: sub).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,

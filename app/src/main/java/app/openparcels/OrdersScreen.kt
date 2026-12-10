@@ -140,12 +140,12 @@ private fun OrderRowView(app: App, o: Order, selected: Boolean, shared: SharedSc
     val bg = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
     Surface(color = bg, modifier = modifier.fillMaxWidth()) {
         Row(Modifier.clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Picture(app.api.orderPictureUrl(o.id), Icons.Filled.ShoppingCart, Modifier.size(64.dp).sharedPicture("o" + o.id, shared))
+            OrderPicture(app, o, Modifier.size(64.dp).sharedPicture("o" + o.id, shared))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(o.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val meta = listOfNotNull(
-                    o.shop,
+                    LocalCarriers.current.name(o.shop),
                     formatDate(o.placedAt, zone, locale),
                     o.total?.let { formatMoney(it.amount, it.currency, locale) },
                 ).joinToString(" · ")
@@ -175,12 +175,13 @@ fun OrderDetail(app: App, id: String, onBack: (() -> Unit)?, onParcel: (String) 
         }
     }
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(order?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = {
-                if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-            },
-        )
+        if (onBack != null) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.order)) },
+                navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) } },
+                windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+            )
+        }
         val o = order
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -191,13 +192,13 @@ fun OrderDetail(app: App, id: String, onBack: (() -> Unit)?, onParcel: (String) 
                 item(key = "head") {
                     Card(Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Picture(app.api.orderPictureUrl(o.id), Icons.Filled.ShoppingCart, Modifier.size(96.dp).sharedPicture("o" + o.id, shared))
+                            OrderPicture(app, o, Modifier.size(96.dp).sharedPicture("o" + o.id, shared))
                             Spacer(Modifier.width(16.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(o.title, style = MaterialTheme.typography.titleLarge)
                                 StatusChip(orderLook(o.status))
                                 if (id in pending) PendingMarker()
-                                Text("${o.shop} · ${o.orderNumber}", style = MaterialTheme.typography.bodyMedium)
+                                Text("${LocalCarriers.current.name(o.shop)} · ${o.orderNumber}", style = MaterialTheme.typography.bodyMedium)
                                 formatDate(o.placedAt, zone, locale)?.let { Text(stringResource(R.string.placed_on, it), style = MaterialTheme.typography.bodySmall) }
                                 o.returnUntil?.let { formatDate(it, zone, locale) }?.let {
                                     Text(stringResource(R.string.return_until, it), style = MaterialTheme.typography.bodySmall)
@@ -242,17 +243,28 @@ fun OrderDetail(app: App, id: String, onBack: (() -> Unit)?, onParcel: (String) 
                     Card(Modifier.fillMaxWidth().clickable { onParcel(p.id) }) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(p.displayName.ifBlank { p.trackingNumber }, style = MaterialTheme.typography.titleSmall)
-                            Text("${p.carrier.uppercase(locale)} · ${p.trackingNumber}", style = MaterialTheme.typography.bodySmall)
+                            Text("${LocalCarriers.current.name(p.carrier)} · ${p.trackingNumber}", style = MaterialTheme.typography.bodySmall)
                             StatusChip(parcelLook(p.status))
                             if (!p.delivered) expectedText(expectedOf(p.expectedDays, null, null, LocalDate.now(zone), zone, locale))?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         }
                     }
                 }
+                if (o.returns.isNotEmpty()) {
+                    item(key = "returns-h") { SectionTitle(stringResource(R.string.w_returns_title)) }
+                    items(o.returns, key = { "r-" + it.id }) { r -> ReturnCard(r, onParcel) }
+                }
                 if (o.items.isNotEmpty()) {
                     item(key = "items-h") { Text(stringResource(R.string.items), style = MaterialTheme.typography.titleMedium) }
-                    items(o.items.size, key = { "i-$it" }) { ItemRow(o.items[it]) }
+                    items(o.items.size, key = { "i-$it" }) { ItemRow(o.items[it], null) }
                 }
             }
         }
     }
+}
+
+/** The order's item pictures, else the shop's logo or monogram. */
+@Composable
+fun OrderPicture(app: App, o: Order, modifier: Modifier) {
+    if (o.items.any { it.imageUrl != null }) Picture(app.api.orderPictureUrl(o.id), ParcelIcon, modifier)
+    else CarrierTile(o.shop, modifier)
 }

@@ -43,13 +43,8 @@
     <string name="tracking_number">Sendungsnummer</string>
     <string name="copy">Kopieren</string>
     <string name="copied">Kopiert</string>
-    <string name="open_carrier">Beim Versanddienst öffnen</string>
     <string name="open_shop">Im Shop öffnen</string>
     <string name="carrier">Versanddienst</string>
-    <string name="sender">Absender</string>
-    <string name="pickup_point">Abholstelle</string>
-    <string name="timeline">Verlauf</string>
-    <string name="no_events">Noch keine Sendungsereignisse.</string>
     <string name="items">Artikel</string>
     <string name="order">Bestellung</string>
     <string name="parcels">Pakete</string>
@@ -115,7 +110,5 @@
     <string name="add_parcel_hint">Ohne Versanddienst erkennt der Server ihn an der Nummer.</string>
     <string name="archive">Archivieren</string>
     <string name="unarchive">Aus dem Archiv holen</string>
-    <string name="mark_delivered">Als zugestellt markieren</string>
-    <string name="clear_manual_status">Status des Versanddienstes nutzen</string>
     <string name="change_refused">Der Server hat eine Änderung abgelehnt; seine Version bleibt.</string>
 </resources>

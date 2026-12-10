@@ -110,6 +110,26 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager) {
         send("DELETE", base().api("api/v1/push/endpoint"), null, kotlinx.serialization.json.JsonElement.serializer())
     }
 
+    suspend fun carriers(): List<CarrierInfo> = get(base().api("api/v1/carriers"), ListSerializer(CarrierInfo.serializer()))
+
+    suspend fun mapLayers(): MapLayers = get(base().api("api/v1/map/layers"), MapLayers.serializer())
+
+    suspend fun settings(): AppSettings = get(base().api("api/v1/settings"), AppSettings.serializer())
+
+    /** Any GET answered as raw JSON, for the admin pages that show the server's data as it is. */
+    suspend fun json(path: String, query: Map<String, String> = emptyMap()): kotlinx.serialization.json.JsonElement {
+        val url = base().api(path).newBuilder().apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
+        return get(url, kotlinx.serialization.json.JsonElement.serializer())
+    }
+
+    /** Any write (POST/PUT/PATCH/DELETE) with a JSON body; the answer as raw JSON. */
+    suspend fun write(method: String, path: String, body: String? = null): kotlinx.serialization.json.JsonElement =
+        send(method, base().api(path), body ?: if (method == "DELETE") null else "{}", kotlinx.serialization.json.JsonElement.serializer())
+
+    fun absolute(path: String): String? = tokens.current()?.server?.let { normalizeServer(it) }?.api(path.trimStart('/'))?.toString()
+
+    fun tileBase(layer: String): String? = absolute("tiles/$layer")
+
     fun parcelPictureUrl(id: String): String? =
         tokens.current()?.server?.let { normalizeServer(it) }?.newBuilder()
             ?.addPathSegments("api/v1/parcels")?.addPathSegment(id)?.addPathSegment("picture")?.build()?.toString()

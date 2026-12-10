@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -97,7 +98,7 @@ fun orderLook(status: String): StatusLook {
 
 /** A coloured chip with icon; colour changes animate when a sync changes the status. */
 @Composable
-fun StatusChip(look: StatusLook, modifier: Modifier = Modifier) {
+fun StatusChip(look: StatusLook, modifier: Modifier = Modifier, labelText: String? = null) {
     val bg by animateColorAsState(look.container, tween(500), label = "chip")
     val fg by animateColorAsState(look.content, tween(500), label = "chipText")
     Row(
@@ -106,7 +107,7 @@ fun StatusChip(look: StatusLook, modifier: Modifier = Modifier) {
     ) {
         Icon(look.icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(6.dp))
-        Text(stringResource(look.label), color = fg, style = MaterialTheme.typography.labelMedium)
+        Text(labelText ?: stringResource(look.label), color = fg, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -248,4 +249,19 @@ fun expectedText(e: Expected?): String? = when (e) {
     Expected.Tomorrow -> stringResource(R.string.expected_tomorrow)
     is Expected.On -> stringResource(R.string.expected_on, e.day)
     is Expected.Between -> stringResource(R.string.expected_between, e.from, e.to)
+}
+
+/** A parcel box, drawn in Compose (the core icon set has none). */
+val ParcelIcon: ImageVector by lazy {
+    ImageVector.Builder("Parcel", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = androidx.compose.ui.graphics.SolidColor(Color.Black)) {
+            moveTo(12f, 2f); lineTo(21f, 6.5f); lineTo(21f, 17.5f); lineTo(12f, 22f); lineTo(3f, 17.5f); lineTo(3f, 6.5f); close()
+        }
+        path(fill = androidx.compose.ui.graphics.SolidColor(Color.White), fillAlpha = 0.45f) {
+            moveTo(12f, 12f); lineTo(21f, 7.5f); lineTo(21f, 17.5f); lineTo(12f, 22f); close()
+        }
+        path(fill = androidx.compose.ui.graphics.SolidColor(Color.White), fillAlpha = 0.7f) {
+            moveTo(7.5f, 4.3f); lineTo(16.5f, 8.8f); lineTo(16.5f, 11f); lineTo(15f, 11.8f); lineTo(15f, 9.6f); lineTo(6f, 5.1f); close()
+        }
+    }.build()
 }

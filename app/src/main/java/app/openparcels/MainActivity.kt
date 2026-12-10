@@ -82,6 +82,12 @@ fun Shell(app: App) {
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     LaunchedEffect(Unit) { app.repo.notices.collect { snackbar.showSnackbar(context.getString(it)) } }
+    val carriersJson by app.repo.carriers.collectAsStateWithLifecycle(null)
+    val book = remember(carriersJson) {
+        val list = carriersJson?.let { runCatching { ApiJson.decodeFromString(kotlinx.serialization.builtins.ListSerializer(CarrierInfo.serializer()), it) }.getOrNull() }
+        if (list == null) CarrierBook.EMPTY else CarrierBook(list.associateBy { it.id }, app.tokens.current()?.server)
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalCarriers provides book) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
         val twoPane = maxWidth >= 840.dp
@@ -122,5 +128,6 @@ fun Shell(app: App) {
             }) { padding -> content(Modifier.padding(padding)) }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 80.dp))
+    }
     }
 }

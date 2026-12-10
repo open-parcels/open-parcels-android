@@ -61,13 +61,72 @@ data class ParcelOrderRef(
     val id: String,
     val shop: String,
     @SerialName("order_number") val orderNumber: String,
+    val items: List<Item> = emptyList(),
 )
 
 @Serializable
-data class Place(val name: String? = null, val address: String? = null, val at: String? = null)
+data class Place(
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
+    val source: String = "event",
+    val precision: String = "area",
+    val name: String? = null,
+    val address: String? = null,
+    val at: String? = null,
+)
 
 @Serializable
-data class Prediction(val from: String, val to: String)
+data class LiveState(
+    val state: String,
+    @SerialName("stops_away") val stopsAway: Int? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val message: String? = null,
+    @SerialName("updated_at") val updatedAt: String = "",
+)
+
+@Serializable
+data class ParcelConnection(
+    @SerialName("connection_id") val connectionId: String,
+    val provider: String,
+    val label: String,
+    val kind: String,
+    val role: String,
+    @SerialName("read_by") val readBy: String? = null,
+    @SerialName("last_seen_at") val lastSeenAt: String = "",
+)
+
+@Serializable
+data class Lookup(val state: String = "found", val since: String? = null, @SerialName("checked_at") val checkedAt: String? = null)
+
+@Serializable
+data class PredictionStep(
+    val kind: String = "tracking",
+    val at: String = "",
+    val text: String? = null,
+    val status: String? = null,
+    @SerialName("stops_away") val stopsAway: Int? = null,
+    val location: String? = null,
+    @SerialName("distance_km") val distanceKm: Double? = null,
+)
+
+@Serializable
+data class Prediction(
+    val from: String,
+    val to: String,
+    val at: String = "",
+    val step: PredictionStep = PredictionStep(),
+    val basis: String = "step",
+    @SerialName("usual_minutes") val usualMinutes: Int = 0,
+    val samples: Int = 0,
+    val differs: Boolean = false,
+)
+
+@Serializable
+data class TrackPoint(val at: String, val latitude: Double, val longitude: Double)
+
+@Serializable
+data class CarrierInfo(val id: String, val name: String, val logo: String? = null, val aliases: List<String> = emptyList())
 
 @Serializable
 data class Parcel(
@@ -96,6 +155,12 @@ data class Parcel(
     @SerialName("carrier_delivered") val carrierDelivered: Boolean = false,
     val items: List<Item> = emptyList(),
     val location: Place? = null,
+    @SerialName("last_scan") val lastScan: Place? = null,
+    val live: LiveState? = null,
+    @SerialName("delivery_photo") val deliveryPhoto: String? = null,
+    val connections: List<ParcelConnection> = emptyList(),
+    val lookup: Lookup = Lookup(),
+    @SerialName("courier_track") val courierTrack: List<TrackPoint> = emptyList(),
     val orders: List<ParcelOrderRef> = emptyList(),
     @SerialName("updated_at") val updatedAt: String = "",
     val timeline: List<TimelineEntry> = emptyList(),
@@ -120,13 +185,40 @@ data class OrderParcel(
     @SerialName("delivered_at") val deliveredAt: String? = null,
     @SerialName("expected_days") val expectedDays: DayRange? = null,
     @SerialName("archived_at") val archivedAt: String? = null,
+    val location: Place? = null,
 )
+
+@Serializable
+data class DropOff(val carrier: String? = null, val kind: String = "any", val description: String? = null)
+
+@Serializable
+data class ReturnCost(val free: Boolean = false, val amount: Double? = null, val currency: String? = null)
+
+@Serializable
+data class Refund(val amount: Double? = null, val currency: String? = null, val status: String = "pending")
+
+@Serializable
+data class ReturnItem(val title: String)
 
 @Serializable
 data class OrderReturn(
     val id: String,
+    @SerialName("order_id") val orderId: String = "",
+    val shop: String = "",
+    @SerialName("order_number") val orderNumber: String = "",
     val status: String,
+    val reason: String? = null,
     @SerialName("return_by") val returnBy: String? = null,
+    @SerialName("drop_off") val dropOff: List<DropOff> = emptyList(),
+    val cost: ReturnCost? = null,
+    @SerialName("label_url") val labelUrl: String? = null,
+    val carrier: String? = null,
+    @SerialName("tracking_number") val trackingNumber: String? = null,
+    @SerialName("parcel_id") val parcelId: String? = null,
+    val refund: Refund? = null,
+    val items: List<ReturnItem> = emptyList(),
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("updated_at") val updatedAt: String = "",
 )
 
 @Serializable
@@ -185,3 +277,34 @@ data class SessionInfo(
     /** Reading works without any sign-in. */
     val openForReading: Boolean get() = !readerRequired && !setupRequired
 }
+
+@Serializable
+data class MapLayer(
+    val id: String,
+    val label: String,
+    val kind: String,
+    @SerialName("max_zoom") val maxZoom: Int = 18,
+    val attribution: String = "",
+)
+
+@Serializable
+data class MapLayers(
+    val layers: List<MapLayer> = emptyList(),
+    @SerialName("default_base") val defaultBase: String = "",
+)
+
+@Serializable
+data class Home(
+    val latitude: Double,
+    val longitude: Double,
+    val label: String? = null,
+    val postcode: String? = null,
+    val country: String? = null,
+)
+
+@Serializable
+data class AppSettings(val home: Home? = null, @SerialName("parcel_label") val parcelLabel: String = "tracking_number")
+
+/** HTML attribution from the server as plain text ("© OpenStreetMap contributors"). */
+fun plainText(html: String): String =
+    html.replace(Regex("<[^>]+>"), "").replace("&copy;", "©").replace("&amp;", "&").replace("&nbsp;", " ").trim()

@@ -44,13 +44,8 @@
     <string name="tracking_number">Tracking number</string>
     <string name="copy">Copy</string>
     <string name="copied">Copied</string>
-    <string name="open_carrier">Open on the carrier’s site</string>
     <string name="open_shop">Open in the shop</string>
     <string name="carrier">Carrier</string>
-    <string name="sender">Sender</string>
-    <string name="pickup_point">Pickup point</string>
-    <string name="timeline">Journey</string>
-    <string name="no_events">No tracking events yet.</string>
     <string name="items">Items</string>
     <string name="order">Order</string>
     <string name="parcels">Parcels</string>
@@ -116,7 +111,5 @@
     <string name="add_parcel_hint">Without a carrier the server detects it from the number.</string>
     <string name="archive">Archive</string>
     <string name="unarchive">Restore from archive</string>
-    <string name="mark_delivered">Mark delivered</string>
-    <string name="clear_manual_status">Use the carrier’s status</string>
     <string name="change_refused">The server refused a change; its version is kept.</string>
 </resources>

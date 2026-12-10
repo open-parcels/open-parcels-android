@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.time.Instant
@@ -42,12 +43,40 @@ class Repository(private val api: Api, private val dao: CacheDao, private val on
             val queue = dao.pending().map { it.change() }
             dao.replaceParcels(overlayParcels(parcels, queue).map { it.toRow(full = false) })
             dao.replaceOrders(overlayOrders(orders, queue).map { it.toRow() })
+            syncExtras()
             dao.putMeta(MetaRow(META_LAST_SYNC, Instant.now().toString()))
             stateFlow.value = SyncState.Idle
             true
         } catch (e: IOException) {
             stateFlow.value = SyncState.Failed(offline = e !is HttpException)
             false
+        }
+    }
+
+    val carriers = dao.meta(META_CARRIERS)
+    val mapLayers = dao.meta(META_MAP_LAYERS)
+    val settings = dao.meta(META_SETTINGS)
+    val returns = dao.meta(META_RETURNS)
+
+    /** Any extra JSON kept offline under [key] (admin pages and the like). */
+    fun cached(key: String) = dao.meta("json:$key")
+
+    suspend fun store(key: String, json: String) = dao.putMeta(MetaRow("json:$key", json))
+
+    /** Carrier names and logos, map layers and settings: kept as JSON for offline use. */
+    private suspend fun syncExtras() {
+        keep(META_CARRIERS) { ApiJson.encodeToString(ListSerializer(CarrierInfo.serializer()), api.carriers()) }
+        keep(META_MAP_LAYERS) { ApiJson.encodeToString(MapLayers.serializer(), api.mapLayers()) }
+        keep(META_SETTINGS) { ApiJson.encodeToString(AppSettings.serializer(), api.settings()) }
+        keep(META_RETURNS) { api.json("api/v1/returns", mapOf("view" to "all")).toString() }
+    }
+
+    /** Stores what [fetch] returns; a refusal (e.g. a reader may not see it) keeps the old copy. */
+    private suspend fun keep(key: String, fetch: suspend () -> String) {
+        try {
+            dao.putMeta(MetaRow(key, fetch()))
+        } catch (e: HttpException) {
+            if (e.status == 401) throw e
         }
     }
 
@@ -127,6 +156,10 @@ class Repository(private val api: Api, private val dao: CacheDao, private val on
 
     private companion object {
         const val META_LAST_SYNC = "last_sync"
+        const val META_CARRIERS = "carriers"
+        const val META_MAP_LAYERS = "map_layers"
+        const val META_SETTINGS = "settings"
+        const val META_RETURNS = "returns"
 
         /** Answers that mean "never": the change is dropped. Others (5xx, 401) retry later. */
         val REFUSED = setOf(400, 404, 409, 422)

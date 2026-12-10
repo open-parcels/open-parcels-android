@@ -7,26 +7,35 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,21 +52,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
+/**
+ * One parcel as the web's detail page: header, delivery card, usual arrival, map, timeline,
+ * items, connections and facts. In two panes the bar carries no title (the header shows it).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ParcelDetail(app: App, id: String, onBack: (() -> Unit)?, onOrder: (String) -> Unit, shared: SharedScope?) {
@@ -75,17 +92,18 @@ fun ParcelDetail(app: App, id: String, onBack: (() -> Unit)?, onOrder: (String) 
     }
     val edit: (Change) -> Unit = { c -> scope.launch { app.repo.edit(c) } }
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(parcel?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = {
-                if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-            },
-        )
+        if (onBack != null) {
+            TopAppBar(
+                title = { Text(stringResource(R.string.w_parcels_columnParcel)) },
+                navigationIcon = { IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) } },
+                windowInsets = WindowInsets(0),
+            )
+        }
         val p = parcel
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
                 Modifier.widthIn(max = 760.dp).fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (p == null) {
@@ -100,8 +118,8 @@ fun ParcelDetail(app: App, id: String, onBack: (() -> Unit)?, onOrder: (String) 
                                 R.string.rename to { renaming = true },
                                 (if (p.archivedAt == null) R.string.archive else R.string.unarchive) to
                                     { edit(Change.ParcelArchived(id, p.archivedAt == null)) },
-                                (if (p.manualStatus == null) R.string.mark_delivered else R.string.clear_manual_status) to
-                                    { edit(Change.ParcelManualStatus(id, if (p.manualStatus == null) "delivered" else null)) },
+                                (if (p.manualStatus == "delivered") R.string.w_parcels_markNotDelivered else R.string.w_parcels_markDelivered) to
+                                    { edit(Change.ParcelManualStatus(id, if (p.manualStatus == "delivered") null else "delivered")) },
                             ),
                         )
                     }
@@ -113,76 +131,286 @@ fun ParcelDetail(app: App, id: String, onBack: (() -> Unit)?, onOrder: (String) 
 
 private fun LazyListScope.parcelContent(app: App, p: Parcel, shared: SharedScope?, onOrder: (String) -> Unit, pending: Boolean) {
     item(key = "head") { Header(app, p, shared, pending) }
-    item(key = "facts") { Facts(p) }
-    if (p.orders.isNotEmpty()) {
-        item(key = "orders") {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(stringResource(R.string.order), style = MaterialTheme.typography.titleMedium)
-                    p.orders.forEach { o ->
-                        Text(
-                            "${o.shop} · ${o.orderNumber}",
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.fillMaxWidth().clickable { onOrder(o.id) }.padding(vertical = 10.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-    if (p.items.isNotEmpty()) {
-        item(key = "items-h") { Text(stringResource(R.string.items), style = MaterialTheme.typography.titleMedium) }
-        items(p.items.size, key = { "item-$it" }) { ItemRow(p.items[it]) }
-    }
-    item(key = "tl-h") { Text(stringResource(R.string.timeline), style = MaterialTheme.typography.titleMedium) }
+    item(key = "eta") { EtaCard(app, p) }
+    if (!p.delivered && p.prediction?.differs == true) item(key = "prediction") { PredictionCard(p.prediction) }
+    item(key = "map") { ParcelMap(app, p) }
+    item(key = "tl-h") { SectionTitle(stringResource(R.string.w_parcels_history)) }
     val events = timelineOf(p)
     if (events.isEmpty()) {
-        item(key = "tl-none") { Text(stringResource(R.string.no_events), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item(key = "tl-none") { Text(stringResource(R.string.w_parcels_noHistory), color = MaterialTheme.colorScheme.onSurfaceVariant) }
     } else {
-        items(events.size, key = { "ev-$it" }) { i -> EventRow(events[i], first = i == 0, last = i == events.size - 1) }
+        var lastDay: LocalDate? = null
+        events.forEachIndexed { i, e ->
+            val day = parseDay(e.at, ZoneId.systemDefault())
+            if (day != null && day != lastDay) {
+                lastDay = day
+                item(key = "day-$i") { DayHeader(day) }
+            }
+            item(key = "ev-$i") { EventRow(e, newest = i == 0, last = i == events.size - 1) }
+        }
     }
+    item(key = "items") { ItemsSection(p) }
+    item(key = "connections") { ConnectionsSection(p) }
+    item(key = "facts") { Facts(p, onOrder) }
+}
+
+@Composable
+fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
 }
 
 @Composable
 private fun Header(app: App, p: Parcel, shared: SharedScope?, pending: Boolean) {
-    val zone = ZoneId.systemDefault()
-    val locale = Locale.getDefault()
+    val carriers = LocalCarriers.current
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Picture(app.api.parcelPictureUrl(p.id), Icons.Filled.ShoppingCart, Modifier.size(96.dp).sharedPicture(p.id, shared))
+                ParcelPicture(app, p, Modifier.size(84.dp).sharedPicture(p.id, shared))
                 Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(p.title, style = MaterialTheme.typography.titleLarge)
-                    StatusChip(parcelLook(p.status))
-                    if (pending) PendingMarker()
-                    val sub = if (p.delivered) {
-                        formatDateTime(p.deliveredAt, zone, locale)?.let { stringResource(R.string.delivered_on, it) }
-                    } else {
-                        val prediction = p.prediction
-                        expectedText(
-                            if (prediction != null) expectedOf(null, prediction.from, prediction.to, LocalDate.now(zone), zone, locale)
-                            else expectedOf(p.expectedDays, p.expectedFrom, p.expectedTo, LocalDate.now(zone), zone, locale),
-                        )
-                    }
-                    if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(carriers.name(p.carrier), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        p.title,
+                        style = if (p.title.length > 60) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                    )
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusChip(parcelLook(p.status))
+                if (p.manualStatus != null) Text(stringResource(R.string.w_parcels_setByHand), style = MaterialTheme.typography.labelSmall)
+                if (p.archivedAt != null) Text(stringResource(R.string.w_parcels_archived), style = MaterialTheme.typography.labelMedium)
+                if (pending) PendingMarker()
+            }
+            Spacer(Modifier.height(14.dp))
             JourneyIndicator(p.status)
         }
     }
 }
 
+/** "Expected …" or "Delivery date …", with the delivery photo when the carrier kept one. */
 @Composable
-private fun Facts(p: Parcel) {
+private fun EtaCard(app: App, p: Parcel) {
+    val zone = ZoneId.systemDefault()
+    val locale = Locale.getDefault()
+    val good = LocalStatusColors.current
+    val colors = if (p.delivered) CardDefaults.cardColors(containerColor = good.good, contentColor = good.onGood) else CardDefaults.cardColors()
+    Card(Modifier.fillMaxWidth(), colors = colors) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (p.delivered) Icons.Filled.Home else Icons.Filled.DateRange, null)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(if (p.delivered) R.string.w_parcels_deliveryDate else R.string.w_parcels_expectedDelivery),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    val stops = p.live?.stopsAway
+                    val text = when {
+                        p.delivered -> formatDateTime(p.deliveredAt, zone, locale) ?: "—"
+                        stops != null -> stopsAway(stops)
+                        else -> expectedText(expectedOf(p.expectedDays, p.expectedFrom, p.expectedTo, LocalDate.now(zone), zone, locale))
+                            ?: stringResource(R.string.w_parcels_pending)
+                    }
+                    Text(text, style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            val photo = p.deliveryPhoto
+            if (p.delivered && photo != null) {
+                val context = LocalContext.current
+                val url = app.api.absolute(photo)
+                Spacer(Modifier.height(12.dp))
+                AsyncImage(
+                    url, stringResource(R.string.w_parcels_deliveryPhoto),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(12.dp))
+                        .clickable { url?.let { context.startActivity(Intent(Intent.ACTION_VIEW, it.toUri())) } },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PredictionCard(prediction: Prediction) {
+    val zone = ZoneId.systemDefault()
+    val locale = Locale.getDefault()
+    val step = prediction.step
+    val stepText = step.text ?: step.stopsAway?.let { stopsAway(it) } ?: step.status?.let { parcelStatusLabel(it) }.orEmpty()
+    val where = when {
+        prediction.basis == "distance" && step.distanceKm != null ->
+            stringResource(R.string.w_parcels_usuallyAway, formatDistance(step.distanceKm, locale))
+        prediction.basis == "place" && step.location != null -> stringResource(R.string.w_parcels_usuallyIn, step.location)
+        else -> ""
+    }
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+        Row(Modifier.padding(16.dp)) {
+            Icon(Icons.Filled.Refresh, null)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(stringResource(R.string.w_parcels_usuallyArrives), style = MaterialTheme.typography.labelMedium)
+                Text(
+                    formatWindow(prediction.from, prediction.to, zone, locale),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    pluralStringResource(
+                        R.plurals.w_parcels_usuallyBasis, prediction.samples,
+                        prediction.samples, formatDuration(prediction.usualMinutes), stepText, where,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}
+
+/** Where the parcel is: last place, live courier, its route and home, on the server's tiles. */
+@Composable
+private fun ParcelMap(app: App, p: Parcel) {
+    val layersJson by app.repo.mapLayers.collectAsStateWithLifecycle(null)
+    val settingsJson by app.repo.settings.collectAsStateWithLifecycle(null)
+    val layers = remember(layersJson) { layersJson?.let { runCatching { ApiJson.decodeFromString(MapLayers.serializer(), it) }.getOrNull() } }
+    val home = remember(settingsJson) { settingsJson?.let { runCatching { ApiJson.decodeFromString(AppSettings.serializer(), it) }.getOrNull()?.home } }
+    val c = MaterialTheme.colorScheme
+    val markers = buildList {
+        home?.let { add(MapMarker(it.latitude, it.longitude, c.secondary, Icons.Filled.Home, stringResource(R.string.w_map_home))) }
+        p.location?.let { add(MapMarker(it.latitude, it.longitude, parcelLook(p.status).content, Icons.Filled.LocationOn, it.name)) }
+        val live = p.live
+        if (live?.latitude != null && live.longitude != null && live.state != "ended") {
+            add(MapMarker(live.latitude, live.longitude, c.primary, Icons.Filled.Person, stringResource(R.string.w_map_courier)))
+        }
+    }
+    if (markers.isEmpty() || layers == null) return
+    val base = layers.layers.firstOrNull { it.id == layers.defaultBase } ?: layers.layers.firstOrNull { it.kind == "base" } ?: return
+    TileMap(
+        tileBase = app.api.tileBase(base.id),
+        markers = markers,
+        route = p.courierTrack.map { it.latitude to it.longitude },
+        maxZoom = base.maxZoom,
+        attribution = plainText(base.attribution),
+        modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp)),
+    )
+}
+
+@Composable
+private fun DayHeader(day: LocalDate) {
+    val text = java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(Locale.getDefault()).format(day)
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+}
+
+/** The web's timeline: newest on top, server entries first, else the carrier's raw history. */
+fun timelineOf(p: Parcel): List<TimelineEntry> {
+    val entries = p.timeline.ifEmpty { p.history.map { TimelineEntry(it.timestamp, "tracking", null, it.status, it.rawStatus, it.location) } }
+    return entries.sortedByDescending { it.at }
+}
+
+@Composable
+private fun EventRow(e: TimelineEntry, newest: Boolean, last: Boolean) {
+    val zone = ZoneId.systemDefault()
+    val look = parcelLook(e.status ?: if (e.kind == "live" && e.value == "delivered") "delivered" else "unknown")
+    val dotColor = when {
+        e.status != null || newest -> look.content
+        else -> MaterialTheme.colorScheme.outline
+    }
+    val dotBg = if (e.status != null || newest) look.container else MaterialTheme.colorScheme.surfaceVariant
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+        Column(Modifier.width(32.dp).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.size(if (newest) 28.dp else 22.dp).clip(CircleShape).background(dotBg),
+                contentAlignment = Alignment.Center,
+            ) { Icon(look.icon, null, tint = dotColor, modifier = Modifier.size(if (newest) 16.dp else 13.dp)) }
+            if (!last) Box(Modifier.width(2.dp).weight(1f).background(MaterialTheme.colorScheme.outlineVariant))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f).padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                timelineText(e).ifBlank { parcelStatusLabel(e.status ?: "unknown") },
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (newest) FontWeight.SemiBold else FontWeight.Normal,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val chip = if (e.kind == "tracking") e.status?.let { parcelStatusLabel(it) } else timelineKindLabel(e.kind)
+                if (chip != null) {
+                    Text(
+                        chip, style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
+                Text(formatTime(e.at, zone, Locale.getDefault()).orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            e.location?.let {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.LocationOn, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ItemsSection(p: Parcel) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.w_parcels_items))
+        if (p.items.isEmpty()) Text(stringResource(R.string.w_parcels_noItems), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        p.items.forEach { ItemRow(it, p.status) }
+        val others = otherOrderItems(p)
+        if (others.isNotEmpty()) {
+            Text(stringResource(R.string.w_parcels_alsoInOrder), style = MaterialTheme.typography.labelLarge)
+            others.forEach { item ->
+                ItemRow(item, null)
+                Text(
+                    stringResource(if (item.parcelId == null) R.string.w_parcels_parcelNotKnown else R.string.w_parcels_inAnotherParcel),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 60.dp),
+                )
+            }
+        }
+    }
+}
+
+/** The order's other items, as the web's `otherOrderItems`. */
+fun otherOrderItems(p: Parcel): List<Item> {
+    val own = p.items.map { it.title }.toSet()
+    return p.orders.flatMap { it.items }.filter { line -> if (line.parcelId == null) line.title !in own else line.parcelId != p.id }
+}
+
+@Composable
+private fun ConnectionsSection(p: Parcel) {
+    val carriers = LocalCarriers.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionTitle(stringResource(R.string.w_parcels_connections))
+        if (p.connections.isEmpty()) Text(stringResource(R.string.w_parcels_noConnections), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        p.connections.forEach { c ->
+            val zone = ZoneId.systemDefault()
+            val readBy = c.readBy?.let { ", " + stringResource(R.string.w_parcels_readBy) + " " + carriers.name(it) }.orEmpty()
+            val seen = formatDateTime(c.lastSeenAt, zone, Locale.getDefault())?.let { stringResource(R.string.w_parcels_seen, it) }.orEmpty()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CarrierTile(c.provider, Modifier.size(32.dp))
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(c.label, style = MaterialTheme.typography.bodyLarge)
+                    Text("${connectionKindLabel(c.kind)}$readBy$seen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Facts(p: Parcel, onOrder: (String) -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
+    val carriers = LocalCarriers.current
     val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf(false) }
+    val zone = ZoneId.systemDefault()
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(R.string.tracking_number), style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.w_parcels_details), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.w_parcels_trackingNumber), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(p.trackingNumber, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
                 OutlinedButton({
@@ -192,12 +420,31 @@ private fun Facts(p: Parcel) {
                     }
                 }) { Text(stringResource(if (copied) R.string.copied else R.string.copy)) }
             }
-            Fact(R.string.carrier, p.carrier)
-            p.sender?.let { Fact(R.string.sender, it) }
-            p.pickupPoint?.let { Fact(R.string.pickup_point, it) }
-            p.url?.let { url ->
+            Fact(stringResource(R.string.carrier), carriers.name(p.carrier))
+            p.rawStatus?.let { Fact(stringResource(R.string.w_parcels_carrierSays), it) }
+            Fact(stringResource(R.string.w_parcels_columnLookup), lookupPhrase(p.lookup.state))
+            (p.pickupPoint ?: if (p.pickup) stringResource(R.string.w_common_yes) else null)?.let { Fact(stringResource(R.string.w_parcels_pickupPoint), it) }
+            p.sender?.let { Fact(stringResource(R.string.w_parcels_sender), it) }
+            Fact(
+                stringResource(R.string.w_parcels_direction),
+                stringResource(if (p.direction == "sending") R.string.w_parcels_sending else R.string.w_parcels_receiving),
+            )
+            if (p.orders.isNotEmpty()) {
+                Column {
+                    Text(pluralStringResource(R.plurals.w_parcels_orders, p.orders.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    p.orders.forEach { o ->
+                        Text(
+                            "${carriers.name(o.shop)} ${o.orderNumber}",
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.fillMaxWidth().clickable { onOrder(o.id) }.padding(vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+            formatDateTime(p.updatedAt, zone, Locale.getDefault())?.let { Fact(stringResource(R.string.w_parcels_columnUpdated), it) }
+            p.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { url ->
                 FilledTonalButton({ context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }, Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.open_carrier))
+                    Text(stringResource(R.string.w_parcels_openOnCarrierSite))
                 }
             }
         }
@@ -205,18 +452,26 @@ private fun Facts(p: Parcel) {
 }
 
 @Composable
-fun Fact(label: Int, value: String) {
+fun Fact(label: String, value: String) {
     Column {
-        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyLarge)
     }
 }
 
+/** An item: its picture, else a parcel icon in the parcel's status colour. */
 @Composable
-fun ItemRow(item: Item) {
+fun ItemRow(item: Item, status: String?) {
     val locale = Locale.getDefault()
+    val look = parcelLook(status ?: "unknown")
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Picture(item.imageUrl, Icons.Filled.ShoppingCart, Modifier.size(48.dp))
+        if (item.imageUrl != null) {
+            Picture(item.imageUrl, look.icon, Modifier.size(48.dp))
+        } else {
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(look.container), contentAlignment = Alignment.Center) {
+                Icon(ParcelIcon, null, tint = look.content, modifier = Modifier.size(26.dp))
+            }
+        }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(item.title, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -229,32 +484,13 @@ fun ItemRow(item: Item) {
     }
 }
 
-/** One line of the journey, newest first. */
-data class Event(val at: String, val status: String?, val text: String, val location: String?)
-
-fun timelineOf(p: Parcel): List<Event> {
-    val fromTimeline = p.timeline.filter { it.kind == "tracking" || it.kind == "status" || it.kind == "live" }
-        .map { Event(it.at, it.status, it.text ?: it.value.orEmpty(), it.location) }
-    val events = fromTimeline.ifEmpty { p.history.map { Event(it.timestamp, it.status, it.rawStatus, it.location) } }
-    return events.sortedByDescending { it.at }
-}
-
+/** The parcel's picture from its items, else its carrier's logo or monogram (as the web). */
 @Composable
-private fun EventRow(e: Event, first: Boolean, last: Boolean) {
-    val zone = ZoneId.systemDefault()
-    val look = parcelLook(e.status ?: "unknown")
-    Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
-        Column(Modifier.width(28.dp).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.width(2.dp).height(8.dp).background(if (first) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.outlineVariant))
-            Box(Modifier.size(if (first) 16.dp else 12.dp).clip(CircleShape).background(if (first) look.content else MaterialTheme.colorScheme.outline))
-            if (!last) Box(Modifier.width(2.dp).weight(1f).background(MaterialTheme.colorScheme.outlineVariant))
-        }
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f).padding(bottom = 14.dp)) {
-            Text(e.text.ifBlank { stringResource(look.label) }, style = MaterialTheme.typography.bodyLarge)
-            val meta = listOfNotNull(formatDateTime(e.at, zone, Locale.getDefault()), e.location).joinToString(" · ")
-            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+fun ParcelPicture(app: App, p: Parcel, modifier: Modifier) {
+    if (p.items.any { it.imageUrl != null }) {
+        Picture(app.api.parcelPictureUrl(p.id), ParcelIcon, modifier)
+    } else {
+        CarrierTile(p.carrier, modifier)
     }
-    if (!last) HorizontalDivider(Modifier.padding(start = 36.dp), color = MaterialTheme.colorScheme.surface)
 }
+
