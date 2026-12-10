@@ -1,51 +1,96 @@
 # open-parcels for Android
 
-A native Android client for a self-hosted open-parcels server:
-parcels and orders, readable offline. Kotlin, Jetpack Compose (Material 3, Material You colours on
-Android 12+), Room, WorkManager, OkHttp, Coil. No Google Play services, no analytics.
+A native Android app for a self-hosted [open-parcels](https://github.com/open-parcels/open-parcels)
+server: your parcels, orders, returns, live map and calendar, readable offline. Kotlin and Jetpack
+Compose (Material 3, Material You colours on Android 12+). No Google Play services, no analytics.
 
-- Sign in with the server address and password (`POST /api/v1/logins`), optionally as `reader`.
-  Tokens are sealed with an Android Keystore key; refreshes go through one mutex because each
-  refresh token works once.
-- Parcels (active / delivered / archive), orders (open / delivered / archive), search, pull to
-  refresh, details with journey and items; list and detail side by side on tablets.
-- Everything shown lives in Room and pictures in a disk cache: the app opens offline, shows a
-  "Reconnecting…" banner and syncs when the network returns, plus hourly.
-- Edits to parcels and orders (rename, archive, status, add, delete) are applied at once and
-  queued in Room until the server has them; admin and integration pages need the server.
+<details>
+<summary><b>Screenshots</b> (tablet and phone, made-up demo data)</summary>
 
-## Push
+| Tablet | Phone |
+| :---: | :---: |
+| <img src="docs/screenshots/tablet-parcels.png" width="480" alt="Parcel list and details side by side on a tablet"> | <img src="docs/screenshots/phone-parcels.png" width="240" alt="Parcel list on a phone"> |
+| Parcels: list and details side by side | Parcels: search, filters and the list |
+| <img src="docs/screenshots/tablet-parcel.png" width="480" alt="A parcel with map and timeline next to each other"> | <img src="docs/screenshots/phone-parcel.png" width="240" alt="A parcel's details on a phone"> |
+| A parcel: map and timeline next to each other | A parcel: progress, delivery date, map, timeline |
+| <img src="docs/screenshots/tablet-map.png" width="480" alt="Live map on a tablet"> | <img src="docs/screenshots/phone-map.png" width="240" alt="Live map on a phone"> |
+| Live map with map layers and parcels in transit | Live map: couriers and parcels in transit |
+| <img src="docs/screenshots/tablet-calendar.png" width="480" alt="Calendar month view on a tablet"> | <img src="docs/screenshots/phone-calendar.png" width="240" alt="Calendar on a phone"> |
+| Calendar: month, week and list | Calendar: the month and the day's deliveries |
+| <img src="docs/screenshots/tablet-orders.png" width="480" alt="Orders on a tablet"> | <img src="docs/screenshots/phone-orders.png" width="240" alt="Orders on a phone"> |
+| Orders with their items and parcels | Orders: open, delivered, archive |
+| <img src="docs/screenshots/tablet-settings.png" width="480" alt="Settings on a tablet"> | <img src="docs/screenshots/phone-settings.png" width="240" alt="Settings on a phone"> |
+| Settings: server, sync, push, language | Settings |
 
-The app registers as a UnifiedPush receiver (`org.unifiedpush.android:connector`, any
-distributor such as ntfy; no Google/FCM). A push is only a "something changed, sync now" ping:
-its content is ignored and it carries no personal data.
+</details>
 
-The endpoint goes to `PUT /api/v1/push/endpoints/{id}` with `{"endpoint": "<https URL>",
-"name": "Android · <model>"}`; `{id}` is a random installation id the app makes once (32 bytes,
-base64url) and keeps. It is sent again when the distributor changes the endpoint and after
-each sign-in, and removed with `DELETE /api/v1/push/endpoints/{id}` on sign-out and when push
-is switched off. A server without the route answers 404: the setting then reads "Push (needs
-server support)" and the app keeps its hourly and on-reconnect syncs. A full server answers
-409 `push_endpoints_full`, shown as such.
+## Features
+
+- **Everything the web shows:** parcels, orders, returns, live map, calendar, integrations and
+  admin pages. [docs/parity.md](docs/parity.md) lists what is not in the app yet, and why.
+- **Offline first:** everything shown is kept on the device (Room, plus a picture and map-tile
+  cache). The app opens without a connection, shows "Offline – reconnecting…" and syncs when the
+  network comes back, hourly, and on pull to refresh.
+- **Edits work offline:** renaming, archiving, changing a status, adding and deleting parcels and
+  orders apply at once and wait as "Waiting to send" until the server has them. Admin and
+  integration pages need the server and say so.
+- **Push without Google:** optional [UnifiedPush](https://unifiedpush.org) through a distributor
+  such as ntfy. A push is only a "sync now" ping; it carries no parcel data.
+- **Tablets:** a navigation rail, list and details side by side, and map and timeline next to each
+  other in landscape. Every map has a fullscreen button.
+- **English and German**, following the system or chosen in Settings.
+
+## Signing in
+
+Enter the server address, then one of:
+
+- the **admin or reader password**: the app gets its own login (`POST /api/v1/logins`), shown in
+  the web UI under logins. The password itself is never stored;
+- an **API token** (`opk_…`) made in the web UI, pasted into the password field. Revoke it there
+  and the app signs out;
+- **Continue without signing in**, when the server lets anyone read.
+
+Tokens are encrypted with a key that never leaves the Android Keystore.
+
+## Install
+
+Needs Android 11 or newer. There are no published releases yet: build the APK yourself (see
+Build). Once releases are on the
+[releases page](https://github.com/open-parcels/open-parcels-android/releases), add this
+repository to [Obtainium](https://github.com/ImranR98/Obtainium) for updates. Signing
+certificate SHA-256 of the official builds:
+
+```
+9A:F9:CB:E7:EA:8F:B6:39:19:E7:6F:1C:CC:4E:DF:96:1B:41:82:9F:21:CF:71:A5:B1:AF:89:DC:F2:48:A3:D3
+```
+
+## Push details
+
+The app registers as a UnifiedPush receiver (`org.unifiedpush.android:connector`). The endpoint
+goes to `PUT /api/v1/push/endpoints/{id}` with `{"endpoint": "<https URL>", "name": "Android ·
+<model>"}`; `{id}` is a random id the app makes once and keeps. It is sent again when the
+distributor changes the endpoint and after each sign-in, and removed with `DELETE` on sign-out or
+when push is switched off. A server without push support answers 404: the setting then says so
+and the app keeps its hourly and on-reconnect syncs.
 
 ## Build
 
-Needs the Android SDK (platform 36) and a JDK 17+. On the NAS:
+Needs a JDK 17+ and the Android SDK (platform 36).
 
 ```sh
-~/scripts/nas-heavy -l open-parcels-android -w 7000 -- ~/scripts/bb bash -c 'cd /mnt/tertiary_cache/t3/repos/open-parcels-android && scripts/build.sh'
+scripts/build.sh                 # debug APK, lint (warnings are errors), unit tests
+scripts/build-release.sh         # signed release APK in dist/
 ```
 
-`scripts/build.sh` builds the debug APK, runs lint (warnings are errors) and the unit tests.
+The release key is never in the repository. `scripts/build-release.sh` takes `release.jks` and
+`keystore.properties` from `$OPENPARCELS_KEYS` (default `~/.config/open-parcels-android`); Gradle
+itself reads the properties file named by `OPENPARCELS_SIGNING_PROPERTIES` (or
+`-Popenparcels.signing=…`). `scripts/web-strings.py` copies the web UI's wording into the app, so both
+say the same thing.
 
-Release: `scripts/build-release.sh` (from the t3code container) builds the minified, signed
-APK into `dist/open-parcels-<version>-release.apk`. The key is never in the repository: it is
-`~/.config/open-parcels-android/release.jks` with `keystore.properties` beside it (both mode
-600); Gradle reads the properties file named by `OPENPARCELS_SIGNING_PROPERTIES` (or
-`-Popenparcels.signing=…`). Signing certificate SHA-256 (for Obtainium / IzzyOnDroid):
-`9A:F9:CB:E7:EA:8F:B6:39:19:E7:6F:1C:CC:4E:DF:96:1B:41:82:9F:21:CF:71:A5:B1:AF:89:DC:F2:48:A3:D3`.
+Design decisions, such as keeping important controls out of the bottom-right corner, are in
+[docs/decisions.md](docs/decisions.md).
 
-## Open
+## License
 
-The server side of push (above), F-Droid / IzzyOnDroid / Accrescent listings. See
-docs/parity.md for the web features that are not in the app yet.
+[Unlicense](LICENSE): public domain.

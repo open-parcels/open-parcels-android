@@ -149,4 +149,6 @@
     <string name="zoom_in">Vergrößern</string>
     <string name="zoom_out">Verkleinern</string>
     <string name="zoom_reset">Alles zeigen</string>
+    <string name="map_fullscreen">Vollbild</string>
+    <string name="map_fullscreen_close">Vollbild schließen</string>
 </resources>

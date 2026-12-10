@@ -6,6 +6,16 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.materialIcon
+import androidx.compose.material.icons.materialPath
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -103,6 +113,51 @@ fun TileMap(
     route: List<Pair<Double, Double>> = emptyList(),
     maxZoom: Int = 18,
     attribution: String? = null,
+) {
+    var full by rememberSaveable { mutableStateOf(false) }
+    val map = @Composable { mod: Modifier -> MapView(tileBase, markers, mod, route, maxZoom, attribution) }
+    Box(modifier) {
+        map(Modifier.fillMaxSize())
+        // Top-right, like the zoom buttons kept out of the bottom-right corner (floating windows).
+        FilledTonalIconButton({ full = true }, Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+            Icon(FullscreenIcon, stringResource(R.string.map_fullscreen))
+        }
+    }
+    if (full) {
+        Dialog({ full = false }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            // The map keeps clear of the status and navigation bars, so no control sits under them.
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).windowInsetsPadding(WindowInsets.safeDrawing)) {
+                map(Modifier.fillMaxSize())
+                FilledTonalIconButton({ full = false }, Modifier.align(Alignment.TopEnd).padding(8.dp)) { Icon(Icons.Filled.Close, stringResource(R.string.map_fullscreen_close)) }
+            }
+        }
+    }
+}
+
+/** Material's "fullscreen" glyph (not in material-icons-core). */
+private val FullscreenIcon: ImageVector by lazy {
+    materialIcon(name = "Filled.Fullscreen") {
+        materialPath {
+            moveTo(7f, 14f); horizontalLineTo(5f); verticalLineToRelative(5f); horizontalLineToRelative(5f)
+            verticalLineToRelative(-2f); horizontalLineTo(7f); close()
+            moveTo(5f, 10f); horizontalLineToRelative(2f); verticalLineTo(7f); horizontalLineToRelative(3f)
+            verticalLineTo(5f); horizontalLineTo(5f); close()
+            moveTo(17f, 17f); horizontalLineToRelative(-3f); verticalLineToRelative(2f); horizontalLineToRelative(5f)
+            verticalLineToRelative(-5f); horizontalLineToRelative(-2f); close()
+            moveTo(14f, 5f); verticalLineToRelative(2f); horizontalLineToRelative(3f); verticalLineToRelative(3f)
+            horizontalLineToRelative(2f); verticalLineTo(5f); close()
+        }
+    }
+}
+
+@Composable
+private fun MapView(
+    tileBase: String?,
+    markers: List<MapMarker>,
+    modifier: Modifier,
+    route: List<Pair<Double, Double>>,
+    maxZoom: Int,
+    attribution: String?,
 ) {
     BoxWithConstraints(modifier.clipToBounds().background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         val density = LocalDensity.current

@@ -150,4 +150,6 @@
     <string name="zoom_in">Zoom in</string>
     <string name="zoom_out">Zoom out</string>
     <string name="zoom_reset">Show everything</string>
+    <string name="map_fullscreen">Fullscreen</string>
+    <string name="map_fullscreen_close">Close fullscreen</string>
 </resources>

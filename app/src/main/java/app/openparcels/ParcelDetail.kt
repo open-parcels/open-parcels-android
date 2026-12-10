@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -64,6 +65,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -126,9 +128,11 @@ fun ParcelDetail(app: App, requestedId: String, onBack: (() -> Unit)?, onOrder: 
             )
         }
         val p = parcel
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            // Landscape tablets: map and timeline side by side, as the web's detail page.
+            val wide = maxWidth >= SIDE_BY_SIDE_MIN
             LazyColumn(
-                Modifier.widthIn(max = 760.dp).fillMaxSize(),
+                Modifier.widthIn(max = if (wide) 1200.dp else 760.dp).fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -138,7 +142,7 @@ fun ParcelDetail(app: App, requestedId: String, onBack: (() -> Unit)?, onOrder: 
                     item { Shimmer(Modifier.fillMaxWidth().height(160.dp)) }
                     items(4) { Shimmer(Modifier.fillMaxWidth().height(56.dp)) }
                 } else {
-                    parcelContent(app, p, shared, onOrder, id in pending)
+                    parcelContent(app, p, shared, onOrder, id in pending, wide)
                     item(key = "actions") {
                         ActionsCard(
                             editable,
@@ -160,11 +164,52 @@ fun ParcelDetail(app: App, requestedId: String, onBack: (() -> Unit)?, onOrder: 
     }
 }
 
-private fun LazyListScope.parcelContent(app: App, p: Parcel, shared: SharedScope?, onOrder: (String) -> Unit, pending: Boolean) {
+/** Detail panes at least this wide show the map and the timeline next to each other. */
+private val SIDE_BY_SIDE_MIN = 700.dp
+
+private fun LazyListScope.parcelContent(
+    app: App, p: Parcel, shared: SharedScope?, onOrder: (String) -> Unit, pending: Boolean, wide: Boolean,
+) {
     item(key = "head") { Header(app, p, shared, pending) }
     item(key = "eta") { EtaCard(app, p) }
     if (!p.delivered && p.prediction?.differs == true) item(key = "prediction") { PredictionCard(p.prediction) }
-    item(key = "map") { ParcelMap(app, p) }
+    if (wide) {
+        item(key = "map-timeline") {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+                Box(Modifier.weight(1f)) { ParcelMap(app, p, 420.dp) }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { Timeline(p) }
+            }
+        }
+    } else {
+        item(key = "map") { ParcelMap(app, p) }
+        timelineItems(p)
+    }
+    item(key = "items") { ItemsSection(p) }
+    item(key = "connections") { ConnectionsSection(p) }
+    item(key = "facts") { Facts(p, onOrder) }
+}
+
+/** The timeline as one block, for the side-by-side layout. */
+@Composable
+private fun Timeline(p: Parcel) {
+    SectionTitle(stringResource(R.string.w_parcels_history))
+    val events = timelineOf(p)
+    if (events.isEmpty()) {
+        Text(stringResource(R.string.w_parcels_noHistory), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    var lastDay: LocalDate? = null
+    events.forEachIndexed { i, e ->
+        val day = parseDay(e.at, ZoneId.systemDefault())
+        if (day != null && day != lastDay) {
+            lastDay = day
+            DayHeader(day)
+        }
+        EventRow(e, newest = i == 0, last = i == events.size - 1)
+    }
+}
+
+private fun LazyListScope.timelineItems(p: Parcel) {
     item(key = "tl-h") { SectionTitle(stringResource(R.string.w_parcels_history)) }
     val events = timelineOf(p)
     if (events.isEmpty()) {
@@ -180,9 +225,6 @@ private fun LazyListScope.parcelContent(app: App, p: Parcel, shared: SharedScope
             item(key = "ev-$i") { EventRow(e, newest = i == 0, last = i == events.size - 1) }
         }
     }
-    item(key = "items") { ItemsSection(p) }
-    item(key = "connections") { ConnectionsSection(p) }
-    item(key = "facts") { Facts(p, onOrder) }
 }
 
 @Composable
@@ -298,7 +340,7 @@ private fun PredictionCard(prediction: Prediction) {
 
 /** Where the parcel is: last place, live courier, its route and home, on the server's tiles. */
 @Composable
-private fun ParcelMap(app: App, p: Parcel) {
+private fun ParcelMap(app: App, p: Parcel, mapHeight: Dp = 260.dp) {
     val layersJson by app.repo.mapLayers.collectAsStateWithLifecycle(null)
     val settingsJson by app.repo.settings.collectAsStateWithLifecycle(null)
     val layers = remember(layersJson) { layersJson?.let { runCatching { ApiJson.decodeFromString(MapLayers.serializer(), it) }.getOrNull() } }
@@ -320,7 +362,7 @@ private fun ParcelMap(app: App, p: Parcel) {
         route = p.courierTrack.map { it.latitude to it.longitude },
         maxZoom = base.maxZoom,
         attribution = plainText(base.attribution),
-        modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(16.dp)),
+        modifier = Modifier.fillMaxWidth().height(mapHeight).clip(RoundedCornerShape(16.dp)),
     )
 }
 
