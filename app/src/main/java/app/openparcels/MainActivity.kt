@@ -1,6 +1,7 @@
 package app.openparcels
 
 import android.os.Bundle
+import androidx.core.content.edit
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -57,6 +58,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 class MainActivity : ComponentActivity() {
+    /** The language chosen in Settings (or the system's), for every Android version. */
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(Language.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -169,5 +175,24 @@ fun MoreScreen(tabs: List<Tab>, onPick: (Tab) -> Unit) {
                 modifier = Modifier.clickable { onPick(t) },
             )
         }
+    }
+}
+
+/** The app's own language choice: the system's, English or German (the UI's translations). */
+object Language {
+    val CHOICES = listOf<String?>(null, "en", "de")
+
+    fun chosen(context: android.content.Context): String? = App.prefs(context).getString("language", null)
+
+    fun choose(activity: android.app.Activity, tag: String?) {
+        App.prefs(activity).edit { if (tag == null) remove("language") else putString("language", tag) }
+        activity.recreate()
+    }
+
+    fun wrap(base: android.content.Context): android.content.Context {
+        val tag = chosen(base) ?: return base
+        val config = android.content.res.Configuration(base.resources.configuration)
+        config.setLocale(java.util.Locale.forLanguageTag(tag))
+        return base.createConfigurationContext(config)
     }
 }

@@ -71,6 +71,18 @@ fun SettingsScreen(app: App) {
                     Text(stringResource(if (sync == SyncState.Running) R.string.syncing else R.string.sync_now))
                 }
             }
+            Section(stringResource(R.string.language)) {
+                val activity = context as? android.app.Activity
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Language.CHOICES.forEach { tag ->
+                        androidx.compose.material3.FilterChip(
+                            Language.chosen(context) == tag,
+                            { activity?.let { Language.choose(it, tag) } },
+                            { Text(tag?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.forLanguageTag(it)) } ?: stringResource(R.string.language_system)) },
+                        )
+                    }
+                }
+            }
             Section(stringResource(R.string.appearance)) {
                 Text(stringResource(R.string.appearance_hint), style = MaterialTheme.typography.bodyMedium)
             }

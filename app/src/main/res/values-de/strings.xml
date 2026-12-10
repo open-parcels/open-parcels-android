@@ -28,7 +28,6 @@
     <string name="empty_parcels">Hier sind keine Pakete</string>
     <string name="empty_parcels_hint">Pakete, die der Server verfolgt, erscheinen hier.</string>
     <string name="empty_orders">Hier sind keine Bestellungen</string>
-    <string name="empty_orders_hint">Bestellungen aus deinen Shops erscheinen hier.</string>
     <string name="empty_search">Nichts passt zu „%1$s“</string>
     <string name="select_parcel">Wähle ein Paket, um seinen Weg zu sehen</string>
     <string name="select_order">Wähle eine Bestellung, um Artikel und Pakete zu sehen</string>
@@ -69,7 +68,6 @@
     <string name="about">Über</string>
     <string name="version">Version %1$s</string>
     <string name="parcel_count">Zugestellt: %1$d/%2$d</string>
-    <string name="digital">Digital</string>
     <string name="ps_registered">Angemeldet</string>
     <string name="ps_in_transit">Unterwegs</string>
     <string name="ps_out_for_delivery">In Zustellung</string>
@@ -104,8 +102,6 @@
     <string name="cancel">Abbrechen</string>
     <string name="add">Hinzufügen</string>
     <string name="add_parcel">Paket hinzufügen</string>
-    <string name="carrier_optional">Versanddienst (optional)</string>
-    <string name="add_parcel_hint">Ohne Versanddienst erkennt der Server ihn an der Nummer.</string>
     <string name="archive">Archivieren</string>
     <string name="unarchive">Aus dem Archiv holen</string>
     <string name="change_refused">Der Server hat eine Änderung abgelehnt; seine Version bleibt.</string>
@@ -127,4 +123,7 @@
     <string name="clear_counts">Pakete: %2$d, Bestellungen: %3$d, auch anderswo gemeldet: %4$d („%1$s“).</string>
     <string name="theme_hint">Das gewählte Theme gibt dieser App ihre Akzentfarben; das Layout bleibt Material 3.</string>
     <string name="theme_system">Systemfarben (Material You)</string>
+    <string name="sort_by">Sortierung</string>
+    <string name="language">Sprache</string>
+    <string name="language_system">Wie das System</string>
 </resources>

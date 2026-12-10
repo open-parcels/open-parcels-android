@@ -29,7 +29,6 @@
     <string name="empty_parcels">No parcels here</string>
     <string name="empty_parcels_hint">Parcels the server tracks show up here.</string>
     <string name="empty_orders">No orders here</string>
-    <string name="empty_orders_hint">Orders from your shops show up here.</string>
     <string name="empty_search">Nothing matches “%1$s”</string>
     <string name="select_parcel">Pick a parcel to see its journey</string>
     <string name="select_order">Pick an order to see its items and parcels</string>
@@ -70,7 +69,6 @@
     <string name="about">About</string>
     <string name="version">Version %1$s</string>
     <string name="parcel_count">Delivered: %1$d/%2$d</string>
-    <string name="digital">Digital</string>
     <string name="ps_registered">Registered</string>
     <string name="ps_in_transit">In transit</string>
     <string name="ps_out_for_delivery">Out for delivery</string>
@@ -105,8 +103,6 @@
     <string name="cancel">Cancel</string>
     <string name="add">Add</string>
     <string name="add_parcel">Add parcel</string>
-    <string name="carrier_optional">Carrier (optional)</string>
-    <string name="add_parcel_hint">Without a carrier the server detects it from the number.</string>
     <string name="archive">Archive</string>
     <string name="unarchive">Restore from archive</string>
     <string name="change_refused">The server refused a change; its version is kept.</string>
@@ -128,4 +124,7 @@
     <string name="clear_counts">Parcels: %2$d, orders: %3$d, also reported elsewhere: %4$d (“%1$s”).</string>
     <string name="theme_hint">The chosen theme gives this app its accent colours; layout stays Material 3.</string>
     <string name="theme_system">System colours (Material You)</string>
+    <string name="sort_by">Sort</string>
+    <string name="language">Language</string>
+    <string name="language_system">As the system</string>
 </resources>

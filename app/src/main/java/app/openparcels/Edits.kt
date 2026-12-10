@@ -31,9 +31,18 @@ sealed interface Change {
     @SerialName("order_label")
     data class OrderLabel(override val target: String, val label: String?) : Change
 
+    /** true archives, false keeps it out of the archive, null returns it to automatic archiving. */
     @Serializable
     @SerialName("order_archived")
-    data class OrderArchived(override val target: String, val archived: Boolean) : Change
+    data class OrderArchived(override val target: String, val archived: Boolean?) : Change
+
+    @Serializable
+    @SerialName("parcel_delete")
+    data class DeleteParcel(override val target: String) : Change
+
+    @Serializable
+    @SerialName("order_delete")
+    data class DeleteOrder(override val target: String) : Change
 
     @Serializable
     @SerialName("parcel_add")
@@ -58,7 +67,8 @@ fun requestBody(change: Change): String = kotlinx.serialization.json.buildJsonOb
         is Change.ParcelArchived -> put("archived", kotlinx.serialization.json.JsonPrimitive(change.archived))
         is Change.ParcelManualStatus -> putNullable("manual_status", change.status)
         is Change.OrderLabel -> putNullable("label", change.label)
-        is Change.OrderArchived -> put("archived", kotlinx.serialization.json.JsonPrimitive(change.archived))
+        is Change.OrderArchived -> put("archived", change.archived?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
+        is Change.DeleteParcel, is Change.DeleteOrder -> Unit
         is Change.AddParcel -> {
             put("tracking_number", kotlinx.serialization.json.JsonPrimitive(change.trackingNumber))
             change.carrier?.let { put("carrier", kotlinx.serialization.json.JsonPrimitive(it)) }
@@ -80,7 +90,7 @@ fun applyTo(p: Parcel, change: Change, now: Instant = Instant.now()): Parcel = w
 
 fun applyTo(o: Order, change: Change): Order = when (change) {
     is Change.OrderLabel -> o.copy(label = change.label, displayName = change.label ?: o.displayName)
-    is Change.OrderArchived -> o.copy(archived = change.archived)
+    is Change.OrderArchived -> o.copy(archived = change.archived == true)
     else -> o
 }
 
@@ -98,11 +108,37 @@ fun placeholderParcel(add: Change.AddParcel, now: Instant = Instant.now()) = Par
 /** Fetched parcels with the queued changes laid over them, so a sync never undoes an unsent edit. */
 fun overlayParcels(server: List<Parcel>, queue: List<Change>): List<Parcel> {
     val added = queue.filterIsInstance<Change.AddParcel>().map { placeholderParcel(it) }
-    return (server + added).map { p -> queue.filter { it.target == p.id }.fold(p) { acc, c -> applyTo(acc, c) } }
+    val deleted = queue.filterIsInstance<Change.DeleteParcel>().map { it.target }.toSet()
+    return (server + added).filter { it.id !in deleted }.map { p -> queue.filter { it.target == p.id }.fold(p) { acc, c -> applyTo(acc, c) } }
 }
 
-fun overlayOrders(server: List<Order>, queue: List<Change>): List<Order> =
-    server.map { o -> queue.filter { it.target == o.id }.fold(o) { acc, c -> applyTo(acc, c) } }
+fun overlayOrders(server: List<Order>, queue: List<Change>): List<Order> {
+    val deleted = queue.filterIsInstance<Change.DeleteOrder>().map { it.target }.toSet()
+    return server.filter { it.id !in deleted }.map { o -> queue.filter { it.target == o.id }.fold(o) { acc, c -> applyTo(acc, c) } }
+}
 
 /** May this login change anything? Anonymous readers and the reader role may not. */
 fun canEdit(credentials: Credentials?): Boolean = credentials != null && !credentials.anonymous && credentials.role == "admin"
+
+/** The list orders the web offers. */
+enum class ParcelSort { UPDATED, NAME, STATUS, EXPECTED, CARRIER }
+
+enum class OrderSort { PLACED, NAME, STATUS, TOTAL, RETURN_UNTIL }
+
+private val STATUS_ORDER = listOf("problem", "out_for_delivery", "at_pickup_point", "in_transit", "registered", "returning", "unknown", "delivered")
+
+fun sortParcels(list: List<Parcel>, sort: ParcelSort, carrierName: (String) -> String = { it }): List<Parcel> = when (sort) {
+    ParcelSort.UPDATED -> list.sortedByDescending { it.updatedAt }
+    ParcelSort.NAME -> list.sortedBy { it.title.lowercase() }
+    ParcelSort.STATUS -> list.sortedBy { STATUS_ORDER.indexOf(it.status).let { i -> if (i < 0) STATUS_ORDER.size else i } }
+    ParcelSort.EXPECTED -> list.sortedWith(compareBy(nullsLast()) { it.expectedDays?.from ?: it.expectedFrom })
+    ParcelSort.CARRIER -> list.sortedBy { carrierName(it.carrier).lowercase() }
+}
+
+fun sortOrders(list: List<Order>, sort: OrderSort): List<Order> = when (sort) {
+    OrderSort.PLACED -> list.sortedByDescending { it.placedAt ?: it.updatedAt }
+    OrderSort.NAME -> list.sortedBy { it.title.lowercase() }
+    OrderSort.STATUS -> list.sortedBy { it.status }
+    OrderSort.TOTAL -> list.sortedByDescending { it.total?.amount ?: -1.0 }
+    OrderSort.RETURN_UNTIL -> list.sortedWith(compareBy(nullsLast()) { it.returnUntil })
+}

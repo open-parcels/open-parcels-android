@@ -94,6 +94,9 @@ interface CacheDao {
     @Query("DELETE FROM parcels WHERE id = :id")
     suspend fun deleteParcel(id: String)
 
+    @Query("DELETE FROM orders WHERE id = :id")
+    suspend fun deleteOrder(id: String)
+
     @Query("DELETE FROM pending")
     suspend fun clearPending()
 

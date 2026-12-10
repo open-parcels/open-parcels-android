@@ -241,6 +241,7 @@ data class Order(
     val returns: List<OrderReturn> = emptyList(),
     val parcels: List<OrderParcel> = emptyList(),
     @SerialName("updated_at") val updatedAt: String = "",
+    @SerialName("archive_mode") val archiveMode: String = "automatic",
 ) {
     val title: String get() = displayName.ifBlank { label ?: "$shop $orderNumber" }
 
@@ -249,20 +250,22 @@ data class Order(
         OrderView.OPEN -> !archived && status != "delivered"
         OrderView.DELIVERED -> !archived && status == "delivered"
         OrderView.ARCHIVED -> archived
+        OrderView.ALL -> true
     }
 }
 
 @Serializable
 data class ApiError(val error: String = "", val message: String? = null)
 
-enum class OrderView { OPEN, DELIVERED, ARCHIVED }
+enum class OrderView { OPEN, DELIVERED, ARCHIVED, ALL }
 
-enum class ParcelView { ACTIVE, DELIVERED, ARCHIVED;
+enum class ParcelView { ACTIVE, DELIVERED, ARCHIVED, ALL;
 
     fun matches(p: Parcel): Boolean = when (this) {
         ACTIVE -> p.active
         DELIVERED -> p.delivered && p.archivedAt == null
         ARCHIVED -> p.archivedAt != null
+        ALL -> true
     }
 }
 

@@ -91,6 +91,13 @@ class Repository(private val api: Api, private val dao: CacheDao, private val on
                 dao.parcelNow(change.target)?.let { row -> dao.upsertParcels(listOf(applyTo(row.parcel(), change).toRow(row.full))) }
             is Change.OrderLabel, is Change.OrderArchived ->
                 dao.orderNow(change.target)?.let { row -> dao.upsertOrders(listOf(applyTo(row.order(), change).toRow())) }
+            is Change.DeleteParcel -> dao.deleteParcel(change.target)
+            is Change.DeleteOrder -> dao.deleteOrder(change.target)
+        }
+        if (change is Change.DeleteParcel && isLocalId(change.target)) {
+            // Never sent: forget the add and everything queued for it.
+            dao.pending().filter { it.target == change.target }.forEach { dao.dequeue(it.seq) }
+            return
         }
         dao.enqueue(change.toPending())
         onQueued()
@@ -122,6 +129,8 @@ class Repository(private val api: Api, private val dao: CacheDao, private val on
                 dao.upsertParcels(listOf(api.patchParcel(change.target, body).toRow(full = false)))
             is Change.OrderLabel, is Change.OrderArchived ->
                 dao.upsertOrders(listOf(api.patchOrder(change.target, body).toRow()))
+            is Change.DeleteParcel -> api.write("DELETE", "api/v1/parcels/${change.target}")
+            is Change.DeleteOrder -> api.write("DELETE", "api/v1/orders/${change.target}")
             is Change.AddParcel -> {
                 val created = api.addParcel(body)
                 dao.deleteParcel(change.target)
@@ -138,6 +147,7 @@ class Repository(private val api: Api, private val dao: CacheDao, private val on
                 is Change.ParcelLabel -> old.copy(target = real)
                 is Change.ParcelArchived -> old.copy(target = real)
                 is Change.ParcelManualStatus -> old.copy(target = real)
+                is Change.DeleteParcel -> old.copy(target = real)
                 else -> old
             }
             c.toPending().copy(seq = row.seq)

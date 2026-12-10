@@ -29,6 +29,9 @@ import java.util.Locale
 class CarrierBook(private val byId: Map<String, CarrierInfo>, private val base: String?) {
     private val byAlias = byId.values.flatMap { c -> c.aliases.map { it.lowercase() to c } }.toMap()
 
+    /** Every carrier the server knows, by name. */
+    fun all(): List<CarrierInfo> = byId.values.sortedBy { it.name.lowercase() }
+
     fun find(id: String): CarrierInfo? = byId[id] ?: byId[id.lowercase()] ?: byAlias[id.lowercase()]
 
     /** The provider's display name; an id no provider knows is written out readably. */

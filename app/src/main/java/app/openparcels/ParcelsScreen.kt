@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -109,6 +111,9 @@ fun ParcelsPane(app: App, twoPane: Boolean, selected: String?, onSelect: (String
 fun ParcelList(app: App, selected: String?, onSelect: (String) -> Unit, shared: SharedScope?, modifier: Modifier) {
     var view by rememberSaveable { mutableStateOf(ParcelView.ACTIVE) }
     var query by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf(ParcelSort.UPDATED) }
+    var carrier by rememberSaveable { mutableStateOf<String?>(null) }
+    val book = LocalCarriers.current
     val rows by remember { app.db.dao().parcels().map { list -> list.map { it.parcel() to it.search } } }
         .collectAsStateWithLifecycle(null)
     val lastSync by app.repo.lastSync.collectAsStateWithLifecycle(null)
@@ -119,7 +124,8 @@ fun ParcelList(app: App, selected: String?, onSelect: (String) -> Unit, shared: 
     val editable = remember { canEdit(app.tokens.current()) }
     if (adding) AddParcelDialog({ adding = false }) { change -> adding = false; scope.launch { app.repo.edit(change) } }
     val q = query.trim().lowercase()
-    val shown = rows?.filter { (p, search) -> view.matches(p) && (q.isEmpty() || q in search) }?.map { it.first }
+    val inView = rows?.filter { (p, search) -> view.matches(p) && (q.isEmpty() || q in search) }?.map { it.first }
+    val shown = inView?.filter { carrier == null || it.carrier == carrier }?.let { sortParcels(it, sort, book::name) }
 
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -133,12 +139,23 @@ fun ParcelList(app: App, selected: String?, onSelect: (String) -> Unit, shared: 
         }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             val views = listOf(ParcelView.ACTIVE to R.string.view_active, ParcelView.DELIVERED to R.string.view_delivered,
-                ParcelView.ARCHIVED to R.string.view_archived)
+                ParcelView.ARCHIVED to R.string.view_archived, ParcelView.ALL to R.string.w_parcels_filterAll)
             views.forEachIndexed { i, (v, label) ->
                 SegmentedButton(view == v, { view = v }, SegmentedButtonDefaults.itemShape(i, views.size)) {
                     Text(stringResource(label), maxLines = 1)
                 }
             }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ChoiceMenu(
+                stringResource(R.string.sort_by),
+                ParcelSort.entries.map { it to stringResource(parcelSortLabel(it)) }, sort,
+            ) { sort = it }
+            val carriers = inView.orEmpty().map { it.carrier }.distinct().sortedBy { book.name(it) }
+            ChoiceMenu(
+                stringResource(R.string.w_parcels_carrier),
+                listOf<Pair<String?, String>>(null to stringResource(R.string.w_parcels_allCarriers)) + carriers.map { it to book.name(it) }, carrier,
+            ) { carrier = it }
         }
         PullToRefreshBox(
             isRefreshing = sync == SyncState.Running,
@@ -212,6 +229,31 @@ fun ParcelRowView(app: App, p: Parcel, selected: Boolean, pending: Boolean, shar
                     StatusChip(parcelLook(p.status))
                     if (pending) PendingMarker(Modifier.padding(start = 8.dp))
                 }
+            }
+        }
+    }
+}
+
+fun parcelSortLabel(s: ParcelSort): Int = when (s) {
+    ParcelSort.UPDATED -> R.string.w_parcels_columnUpdated
+    ParcelSort.NAME -> R.string.w_parcels_columnParcel
+    ParcelSort.STATUS -> R.string.w_parcels_columnStatus
+    ParcelSort.EXPECTED -> R.string.w_parcels_columnEta
+    ParcelSort.CARRIER -> R.string.w_parcels_columnCarrier
+}
+
+/** A chip that opens a menu of choices (sort order, carrier filter). */
+@Composable
+fun <T> ChoiceMenu(title: String, options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        androidx.compose.material3.AssistChip(
+            onClick = { open = true },
+            label = { Text("$title: ${options.firstOrNull { it.first == selected }?.second.orEmpty()}", maxLines = 1) },
+        )
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            options.forEach { (value, label) ->
+                androidx.compose.material3.DropdownMenuItem(text = { Text(label) }, onClick = { open = false; onPick(value) })
             }
         }
     }

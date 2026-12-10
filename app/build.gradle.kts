@@ -29,6 +29,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    // The in-app language choice needs every language in every APK (no Play language splits).
+    bundle { language { enableSplit = false } }
     lint {
         warningsAsErrors = true
         abortOnError = true

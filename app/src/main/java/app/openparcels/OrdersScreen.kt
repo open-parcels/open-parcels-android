@@ -95,24 +95,38 @@ fun OrdersPane(app: App, twoPane: Boolean, selected: String?, onSelect: (String?
 fun OrderList(app: App, selected: String?, onSelect: (String) -> Unit, shared: SharedScope?, modifier: Modifier) {
     var view by rememberSaveable { mutableStateOf(OrderView.OPEN) }
     var query by rememberSaveable { mutableStateOf("") }
+    var sort by rememberSaveable { mutableStateOf(OrderSort.PLACED) }
     val rows by remember { app.db.dao().orders().map { list -> list.map { it.order() to it.search } } }
         .collectAsStateWithLifecycle(null)
     val lastSync by app.repo.lastSync.collectAsStateWithLifecycle(null)
     val sync by app.repo.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val q = query.trim().lowercase()
-    val shown = rows?.filter { (o, search) -> o.inView(view) && (q.isEmpty() || q in search) }?.map { it.first }
+    val shown = rows?.filter { (o, search) -> o.inView(view) && (q.isEmpty() || q in search) }?.map { it.first }?.let { sortOrders(it, sort) }
 
     Column(modifier) {
         SearchField(query) { query = it }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             val views = listOf(OrderView.OPEN to R.string.view_open, OrderView.DELIVERED to R.string.view_delivered,
-                OrderView.ARCHIVED to R.string.view_archived)
+                OrderView.ARCHIVED to R.string.view_archived, OrderView.ALL to R.string.w_orders_views_all_label)
             views.forEachIndexed { i, (v, label) ->
                 SegmentedButton(view == v, { view = v }, SegmentedButtonDefaults.itemShape(i, views.size)) {
                     Text(stringResource(label), maxLines = 1)
                 }
             }
+        }
+        Row(Modifier.padding(horizontal = 12.dp)) {
+            ChoiceMenu(
+                stringResource(R.string.sort_by),
+                listOf(
+                    OrderSort.PLACED to stringResource(R.string.w_orders_columns_placed),
+                    OrderSort.NAME to stringResource(R.string.w_orders_columns_order),
+                    OrderSort.STATUS to stringResource(R.string.w_orders_columns_status),
+                    OrderSort.TOTAL to stringResource(R.string.w_orders_columns_total),
+                    OrderSort.RETURN_UNTIL to stringResource(R.string.w_orders_columns_returnUntil),
+                ),
+                sort,
+            ) { sort = it }
         }
         PullToRefreshBox(sync == SyncState.Running, { scope.launch { app.repo.syncAll() } }, Modifier.fillMaxSize()) {
             when {
@@ -121,7 +135,14 @@ fun OrderList(app: App, selected: String?, onSelect: (String) -> Unit, shared: S
                 shown.isEmpty() -> EmptyState(
                     Icons.Filled.ShoppingCart,
                     if (q.isEmpty()) stringResource(R.string.empty_orders) else stringResource(R.string.empty_search, query.trim()),
-                    if (q.isEmpty()) stringResource(R.string.empty_orders_hint) else "",
+                    if (q.isEmpty()) stringResource(
+                        when (view) {
+                            OrderView.OPEN -> R.string.w_orders_views_open_empty
+                            OrderView.DELIVERED -> R.string.w_orders_views_delivered_empty
+                            OrderView.ARCHIVED -> R.string.w_orders_views_archived_empty
+                            OrderView.ALL -> R.string.w_orders_views_all_empty
+                        },
+                    ) else "",
                 )
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     items(shown, key = { it.id }) { o ->
@@ -168,6 +189,12 @@ fun OrderDetail(app: App, id: String, onBack: (() -> Unit)?, onParcel: (String) 
     val editable = remember { canEdit(app.tokens.current()) }
     val scope = rememberCoroutineScope()
     var renaming by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    if (deleting) ConfirmDialog(stringResource(R.string.w_orders_deleteQuestion), stringResource(R.string.w_orders_delete), { deleting = false }) {
+        deleting = false
+        scope.launch { app.repo.edit(Change.DeleteOrder(id)) }
+        onBack?.invoke()
+    }
     if (renaming) {
         RenameDialog(order?.label, { renaming = false }) { label ->
             renaming = false
@@ -210,7 +237,19 @@ fun OrderDetail(app: App, id: String, onBack: (() -> Unit)?, onParcel: (String) 
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
                                 }
-                                if (o.digital) Text(stringResource(R.string.digital), style = MaterialTheme.typography.labelMedium)
+                                if (o.digital) Text(stringResource(R.string.w_orders_digitalNoParcel), style = MaterialTheme.typography.labelMedium)
+                                Text(
+                                    stringResource(
+                                        when {
+                                            o.archiveMode == "archived" -> R.string.w_orders_archive_archived
+                                            o.archiveMode == "kept" -> R.string.w_orders_archive_kept
+                                            o.status == "cancelled" || o.status == "refunded" -> if (o.archived) R.string.w_orders_archive_endedArchived else R.string.w_orders_archive_endedPending
+                                            o.archived -> R.string.w_orders_archive_parcelsArchived
+                                            else -> R.string.w_orders_archive_parcelsPending
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }
@@ -218,10 +257,12 @@ fun OrderDetail(app: App, id: String, onBack: (() -> Unit)?, onParcel: (String) 
                 item(key = "actions") {
                     ActionsCard(
                         editable,
-                        listOf(
+                        listOfNotNull(
                             R.string.rename to { renaming = true },
-                            (if (o.archived) R.string.unarchive else R.string.archive) to
+                            (if (o.archived) R.string.w_orders_unarchive else R.string.w_orders_archiveAction) to
                                 { scope.launch { app.repo.edit(Change.OrderArchived(id, !o.archived)) } },
+                            if (o.archiveMode != "automatic") R.string.w_orders_archiveAutomatically to { scope.launch { app.repo.edit(Change.OrderArchived(id, null)) } } else null,
+                            R.string.w_orders_delete to { deleting = true },
                         ),
                     )
                 }
@@ -255,7 +296,18 @@ fun OrderDetail(app: App, id: String, onBack: (() -> Unit)?, onParcel: (String) 
                 }
                 if (o.items.isNotEmpty()) {
                     item(key = "items-h") { Text(stringResource(R.string.items), style = MaterialTheme.typography.titleMedium) }
-                    items(o.items.size, key = { "i-$it" }) { ItemRow(o.items[it], null) }
+                    items(o.items.size, key = { "i-$it" }) { i ->
+                        val item = o.items[i]
+                        val parcel = o.parcels.firstOrNull { it.id == item.parcelId }
+                        Column {
+                            ItemRow(item, parcel?.status)
+                            Text(
+                                if (parcel != null) stringResource(R.string.w_orders_itemIn, parcel.trackingNumber) else stringResource(R.string.w_orders_itemParcelUnknown),
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 60.dp).let { m -> if (parcel != null) m.clickable { onParcel(parcel.id) } else m },
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -97,15 +97,20 @@ fun AddParcelDialog(onDismiss: () -> Unit, onAdd: (Change.AddParcel) -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(number, { number = it.take(64) }, label = { Text(stringResource(R.string.tracking_number)) }, singleLine = true)
-                OutlinedTextField(carrier, { carrier = it.take(64) }, label = { Text(stringResource(R.string.carrier_optional)) }, singleLine = true)
+                val book = LocalCarriers.current
+                ChoiceMenu(
+                    stringResource(R.string.w_parcels_carrier),
+                    listOf("" to stringResource(R.string.w_parcels_detectCarrier)) + book.all().map { it.id to it.name },
+                    carrier,
+                ) { carrier = it }
+                Text(stringResource(R.string.w_parcels_carrierHint), style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(label, { label = it.take(120) }, label = { Text(stringResource(R.string.label)) }, singleLine = true)
-                Text(stringResource(R.string.add_parcel_hint), style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
             TextButton(
                 {
-                    onAdd(Change.AddParcel(newLocalId(), number.trim(), carrier.trim().lowercase().ifEmpty { null }, label.trim().ifEmpty { null }))
+                    onAdd(Change.AddParcel(newLocalId(), number.trim(), carrier.ifEmpty { null }, label.trim().ifEmpty { null }))
                 },
                 enabled = valid,
             ) { Text(stringResource(R.string.add)) }

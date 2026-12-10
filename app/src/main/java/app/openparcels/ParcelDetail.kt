@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -91,6 +92,16 @@ fun ParcelDetail(app: App, id: String, onBack: (() -> Unit)?, onOrder: (String) 
         }
     }
     val edit: (Change) -> Unit = { c -> scope.launch { app.repo.edit(c) } }
+    var deleting by remember { mutableStateOf(false) }
+    var statusing by remember { mutableStateOf(false) }
+    if (deleting) ConfirmDialog(stringResource(R.string.w_parcels_confirmDelete), stringResource(R.string.w_orders_delete), { deleting = false }) {
+        deleting = false
+        edit(Change.DeleteParcel(id))
+        onBack?.invoke()
+    }
+    if (statusing) parcel?.let { p ->
+        StatusDialog(p, { statusing = false }) { status -> statusing = false; edit(Change.ParcelManualStatus(id, status)) }
+    }
     Column(Modifier.fillMaxSize()) {
         if (onBack != null) {
             TopAppBar(
@@ -120,9 +131,12 @@ fun ParcelDetail(app: App, id: String, onBack: (() -> Unit)?, onOrder: (String) 
                                     { edit(Change.ParcelArchived(id, p.archivedAt == null)) },
                                 (if (p.manualStatus == "delivered") R.string.w_parcels_markNotDelivered else R.string.w_parcels_markDelivered) to
                                     { edit(Change.ParcelManualStatus(id, if (p.manualStatus == "delivered") null else "delivered")) },
+                                R.string.w_parcels_changeStatus to { statusing = true },
+                                R.string.w_orders_delete to { deleting = true },
                             ),
                         )
                     }
+                    if (!isLocalId(id)) item(key = "check") { CheckCard(app, id) }
                 }
             }
         }
@@ -494,3 +508,67 @@ fun ParcelPicture(app: App, p: Parcel, modifier: Modifier) {
     }
 }
 
+
+/** Any status by hand, or back to the carrier's (as the web's EditableStatus). */
+@Composable
+private fun StatusDialog(p: Parcel, onDismiss: () -> Unit, onSave: (String?) -> Unit) {
+    var chosen by remember { mutableStateOf(p.manualStatus) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.w_parcels_changeStatus)) },
+        text = {
+            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                val options = listOf<String?>(null) + listOf("registered", "in_transit", "out_for_delivery", "at_pickup_point", "delivered", "returning", "problem", "unknown")
+                options.forEach { s ->
+                    Row(Modifier.fillMaxWidth().clickable { chosen = s }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.RadioButton(chosen == s, { chosen = s })
+                        Text(if (s == null) stringResource(R.string.w_parcels_fromCarrier, parcelStatusLabel(p.carrierStatus ?: p.status)) else parcelStatusLabel(s))
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton({ onSave(chosen) }) { Text(stringResource(R.string.w_parcels_saveStatus)) } },
+        dismissButton = { androidx.compose.material3.TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** "Check now": asks every connection that knows the parcel again (online only). */
+@Composable
+private fun CheckCard(app: App, id: String) {
+    var answer by remember { mutableStateOf<String?>(null) }
+    val writer = rememberWriter {}
+    val checking = stringResource(R.string.w_parcels_check_checking, "%s")
+    val recent = stringResource(R.string.w_parcels_check_recent, "%s")
+    val waiting = stringResource(R.string.w_parcels_check_waiting, "%s")
+    val nothing = stringResource(R.string.w_parcels_check_nothing)
+    val book = LocalCarriers.current
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.w_parcels_check_hint), style = MaterialTheme.typography.bodySmall)
+            WriteGuard(app) { enabled ->
+                OutlinedButton({
+                    writer.run {
+                        val r = app.api.write("POST", "api/v1/parcels/$id/check")
+                        answer = checkAnswer(r, checking, recent, waiting, nothing) { book.find(it)?.name ?: it }
+                        app.repo.refreshParcel(id)
+                    }
+                }, enabled = enabled) { Text(stringResource(R.string.w_parcels_check_button)) }
+            }
+            answer?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+/** The server's answer to "check now" in words; names are the connections asked. */
+fun checkAnswer(
+    r: kotlinx.serialization.json.JsonElement, checking: String, recent: String, waiting: String, nothing: String,
+    nameOf: (String) -> String = { it },
+): String {
+    fun names(key: String) = r.arr(key).mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.let(nameOf) }.joinToString(", ")
+    val lines = listOfNotNull(
+        names("checking").takeIf { it.isNotEmpty() }?.let { checking.format(it) },
+        names("recent").takeIf { it.isNotEmpty() }?.let { recent.format(it) },
+        names("waiting").takeIf { it.isNotEmpty() }?.let { waiting.format(it) },
+    )
+    return lines.joinToString("\n").ifEmpty { nothing }
+}
