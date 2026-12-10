@@ -14,7 +14,6 @@
     <string name="error_password">Das Passwort ist nicht korrekt.</string>
     <string name="error_too_many">Zu viele Versuche. Warte kurz und versuche es erneut.</string>
     <string name="error_unreachable">Der Server ist nicht erreichbar. Prüfe die Adresse und deine Verbindung.</string>
-    <string name="error_other">Der Server hat die Anmeldung abgelehnt (%1$s).</string>
     <string name="login_ended">Deine Anmeldung ist abgelaufen. Melde dich erneut an.</string>
     <string name="tab_settings">Einstellungen</string>
     <string name="view_active">Aktiv</string>
@@ -64,7 +63,6 @@
     <string name="sign_out_hint">Beendet diese Anmeldung auf dem Server und löscht die gespeicherte Kopie von diesem Gerät.</string>
     <string name="appearance">Darstellung</string>
     <string name="appearance_hint">Hell und dunkel folgen dem System; die Farben folgen ab Android 12 dem Hintergrundbild.</string>
-    <string name="read_only_note">Diese Version liest nur. Umbenennen, Archivieren und Hinzufügen folgen in einer späteren Version.</string>
     <string name="about">Über</string>
     <string name="version">Version %1$s</string>
     <string name="parcel_count">Zugestellt: %1$d/%2$d</string>
@@ -135,4 +133,19 @@
     <string name="push_server_unsupported">Dieser Server unterstützt Push noch nicht. Die App synchronisiert weiter stündlich und sobald die Verbindung zurück ist.</string>
     <string name="push_failed">Die Push-Anmeldung ist fehlgeschlagen; sie wird bei der nächsten Anmeldung oder beim Umschalten erneut versucht.</string>
     <string name="push_get_ntfy">ntfy holen (F-Droid)</string>
+    <string name="push_title_plain">Push</string>
+    <string name="push_full">Der Server hat so viele Push-Geräte, wie er erlaubt. Entferne dort eines (abmelden) und schalte dies aus und wieder ein.</string>
+    <string name="push_not_https">Der Verteiler hat eine Adresse ohne https geliefert; der Server nimmt nur https an.</string>
+    <string name="stuck_title">Änderungen, die nicht gesendet werden konnten</string>
+    <string name="stuck_hint">Der Server hat diese mehrmals abgelehnt. Sie bleiben hier sichtbar, bis du sie verwirfst.</string>
+    <string name="discard">Verwerfen</string>
+    <string name="about_note">Offline gemachte Änderungen bleiben auf diesem Gerät und werden gesendet, sobald der Server erreichbar ist.</string>
+    <string name="http_warning">Diese Adresse nutzt http: Passwort und Daten werden unverschlüsselt übertragen. Nutze https, außer der Server ist nur in deinem eigenen Netz.</string>
+    <string name="not_found">Das gibt es auf dem Server nicht mehr.</string>
+    <string name="loading">Lädt…</string>
+    <string name="load_failed">Konnte das nicht vom Server laden. Die gespeicherte Kopie wird gezeigt, falls vorhanden.</string>
+    <string name="retry">Erneut versuchen</string>
+    <string name="zoom_in">Vergrößern</string>
+    <string name="zoom_out">Verkleinern</string>
+    <string name="zoom_reset">Alles zeigen</string>
 </resources>

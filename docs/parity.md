@@ -1,5 +1,9 @@
 # Feature parity with the web UI
 
+Corrected 2026-12-10 after the audit: logos, theme previews and item pictures only showed once
+server-relative paths were resolved; lists beyond the first page, timelines after a sync and
+the Tailscale login link were fixed then too.
+
 Screen by screen through `open-parcels/web/src` (routes in `router.tsx`), checked 2026-12-10.
 ✅ = in the app, ❌ = not (with the reason). Every page reads from the Room copy first and works
 offline; writes are either queued (parcels and orders) or need the server and say so (admin,
@@ -13,7 +17,7 @@ integrations). Readers and anonymous access see write controls disabled with a o
 | Integrations, Admin groups | ✅ (Admin and edit controls only work for the admin role) |
 | Log in (admin / reader), reading without login | ✅ sign-in screen, "Continue without signing in" |
 | Log out | ✅ Settings |
-| Live event stream (SSE) for instant updates | ❌ the app syncs on open, pull-to-refresh, hourly and on reconnect; live push is the UnifiedPush step |
+| Live event stream (SSE) for instant updates | ❌ not kept open; UnifiedPush pings start a sync where the server supports them, else hourly, on reconnect and pull-to-refresh |
 | Reader-password notice banner (dismiss) | ❌ admin-only web hint; the reader password itself is in Admin → Settings → Security |
 | API docs link | ❌ developer page, not useful on a phone |
 
@@ -73,7 +77,7 @@ integrations). Readers and anonymous access see write controls disabled with a o
 | Month, week, list | ✅ (month shows the chosen day's entries below) |
 | Day and year views | ❌ the month grid with its day list covers a day; a year grid does not fit a phone |
 | Expected, delivered, return-by entries; tap opens parcel/order | ✅ |
-| ICS feed (create, subscribe) | ✅ opens a webcal:// link in a calendar app |
+| ICS feed (create, subscribe) | ✅ admin only (as on the server); opens a webcal:// link in a calendar app that handles it |
 
 ## Live map (`map/`)
 
@@ -81,7 +85,7 @@ integrations). Readers and anonymous access see write controls disabled with a o
 | --- | --- |
 | Active parcels at their place, live couriers, home | ✅ |
 | Summary line, "in transit" list | ✅ |
-| Base layer choice | ✅ |
+| Base layer choice, pinch and button zoom | ✅ |
 | Overlay layers | ❌ only base layers are drawn so far |
 | Animated route, vehicle icons | ❌ a dashed courier track and plain markers |
 
@@ -93,7 +97,7 @@ integrations). Readers and anonymous access see write controls disabled with a o
 | Add connection: provider picker (search), inbox, kind, name, config and sign-in forms from the schema | ✅ |
 | Edit, enable/disable, sync now, clear data (with counts), remove | ✅ |
 | Sign-in: credentials/API key, interactive steps (form, code, email link, choice, approval) | ✅ |
-| Sign-in through the browser extension | ✅ replaced by an in-app WebView that catches the final address; pasting by hand is still offered |
+| Sign-in through the browser extension | ✅ replaced by an in-app WebView that catches the final address when the carrier redirects to it in the page; otherwise the address is pasted by hand |
 | Actions (tasks, links, destructive confirm), jobs (cancel, resume, start over) | ✅ |
 | Stats header (connections, working, on the way …) | ❌ the list shows every state already |
 | Inbox readers (which providers read the inbox) | ❌ not shown yet |
@@ -115,5 +119,6 @@ integrations). Readers and anonymous access see write controls disabled with a o
 | Tailscale: status, switches, publish, exit node, routes, sign in (key/link), sign out, reset | ✅ (advanced serve port/protocol/path and extra args: ❌ rarely changed from a phone) |
 | Status: overall, checks, connections, inboxes, scheduler, stream, backups, consumers, official set | ✅ |
 | Diagnostics | ✅ shown and copyable (no file download) |
+| Loading and error states on admin and integration pages | ✅ with "try again"; the last copy stays visible |
 | API tokens: create (shown once), revoke; logins: list, log out | ✅ |
 | Language | ✅ the app's own setting (system, English, German) |

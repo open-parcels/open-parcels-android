@@ -37,6 +37,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -122,13 +125,21 @@ fun TileMap(
 
         Box(
             Modifier.fillMaxSize().pointerInput(zoom) {
+                // The gesture reports small steps: collect them until they make a zoom level.
+                var pinch = 1f
                 detectTransformGestures { _, pan, gestureZoom, _ ->
+                    pinch *= gestureZoom
                     val x = worldX(lon, zoom) - pan.x / scale
                     val y = (worldY(lat, zoom) - pan.y / scale).coerceIn(0.0, TILE * n)
                     lon = lonOf(x, zoom).let { ((it + 540) % 360) - 180 }
                     lat = latOf(y, zoom)
-                    if (gestureZoom > 1.25f && zoom < maxZoom) zoom++
-                    if (gestureZoom < 0.8f && zoom > 1) zoom--
+                    if (pinch > 1.6f && zoom < maxZoom) {
+                        pinch = 1f
+                        zoom++
+                    } else if (pinch < 0.6f && zoom > 1) {
+                        pinch = 1f
+                        zoom--
+                    }
                 }
             },
         ) {
@@ -165,23 +176,31 @@ fun TileMap(
             markers.forEach { m ->
                 val px = ((worldX(m.lon, zoom) - left) * scale).roundToInt()
                 val py = ((worldY(m.lat, zoom) - top) * scale).roundToInt()
-                val size = 30.dp
-                val half = with(density) { (size / 2).roundToPx() }
+                // A 30 dp dot inside a 48 dp touch target.
+                val target = 48.dp
+                val half = with(density) { (target / 2).roundToPx() }
                 Box(
-                    Modifier.offset { IntOffset(px - half, py - half) }.size(size).background(m.color, CircleShape)
-                        .border(2.dp, Color.White, CircleShape)
+                    Modifier.offset { IntOffset(px - half, py - half) }.size(target)
                         .let { if (m.onClick != null) it.clickable { m.onClick.invoke() } else it },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (m.icon != null) Icon(m.icon, m.label, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Box(
+                        Modifier.size(30.dp).background(m.color, CircleShape).border(2.dp, Color.White, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (m.icon != null) Icon(m.icon, m.label, tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
         }
         // Zoom buttons top-left: the bottom-right corner may be covered by a floating window.
         Column(Modifier.align(Alignment.TopStart).padding(8.dp)) {
-            FilledTonalIconButton({ if (zoom < maxZoom) zoom++ }) { Icon(Icons.Filled.Add, null) }
-            FilledTonalIconButton({ if (zoom > 1) zoom-- }) { Text("–", style = MaterialTheme.typography.titleLarge) }
-            FilledTonalIconButton({ zoom = startZoom; lat = startLat; lon = startLon }) { Icon(Icons.Filled.Home, null) }
+            FilledTonalIconButton({ if (zoom < maxZoom) zoom++ }) { Icon(Icons.Filled.Add, stringResource(R.string.zoom_in)) }
+            val out = stringResource(R.string.zoom_out)
+            FilledTonalIconButton({ if (zoom > 1) zoom-- }, Modifier.semantics { contentDescription = out }) {
+                Text("–", style = MaterialTheme.typography.titleLarge)
+            }
+            FilledTonalIconButton({ zoom = startZoom; lat = startLat; lon = startLon }) { Icon(Icons.Filled.Home, stringResource(R.string.zoom_reset)) }
         }
         if (attribution != null) {
             Surface(color = Color.White.copy(alpha = 0.75f), modifier = Modifier.align(Alignment.BottomStart)) {

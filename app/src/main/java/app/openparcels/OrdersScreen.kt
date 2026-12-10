@@ -1,6 +1,5 @@
 package app.openparcels
 
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -47,7 +47,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,10 +55,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
@@ -96,11 +95,10 @@ fun OrderList(app: App, selected: String?, onSelect: (String) -> Unit, shared: S
     var view by rememberSaveable { mutableStateOf(OrderView.OPEN) }
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(OrderSort.PLACED) }
-    val rows by remember { app.db.dao().orders().map { list -> list.map { it.order() to it.search } } }
+    val rows by remember { app.db.dao().orders().map { list -> list.map { it.order() to it.search } }.flowOn(Dispatchers.Default) }
         .collectAsStateWithLifecycle(null)
     val lastSync by app.repo.lastSync.collectAsStateWithLifecycle(null)
     val sync by app.repo.state.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
     val q = query.trim().lowercase()
     val shown = rows?.filter { (o, search) -> o.inView(view) && (q.isEmpty() || q in search) }?.map { it.first }?.let { sortOrders(it, sort) }
 
@@ -128,7 +126,7 @@ fun OrderList(app: App, selected: String?, onSelect: (String) -> Unit, shared: S
                 sort,
             ) { sort = it }
         }
-        PullToRefreshBox(sync == SyncState.Running, { scope.launch { app.repo.syncAll() } }, Modifier.fillMaxSize()) {
+        PullToRefreshBox(sync == SyncState.Running, { app.repo.syncNow() }, Modifier.fillMaxSize()) {
             when {
                 shown == null || (shown.isEmpty() && rows.isNullOrEmpty() && lastSync == null) ->
                     LazyColumn(Modifier.fillMaxSize()) { items(6) { SkeletonRow() } }
@@ -181,24 +179,24 @@ private fun OrderRowView(app: App, o: Order, selected: Boolean, shared: SharedSc
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrderDetail(app: App, id: String, onBack: (() -> Unit)?, onParcel: (String) -> Unit, shared: SharedScope?) {
-    val order by remember(id) { app.db.dao().order(id).map { it?.order() } }.collectAsStateWithLifecycle(null)
+    val row by remember(id) { app.db.dao().order(id).map { Loaded(it?.order()) }.flowOn(Dispatchers.Default) }.collectAsStateWithLifecycle(null)
+    val order = row?.value
     val context = LocalContext.current
     val zone = ZoneId.systemDefault()
     val locale = Locale.getDefault()
     val pending by app.repo.pendingTargets.collectAsStateWithLifecycle(emptyList())
     val editable = remember { canEdit(app.tokens.current()) }
-    val scope = rememberCoroutineScope()
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     if (deleting) ConfirmDialog(stringResource(R.string.w_orders_deleteQuestion), stringResource(R.string.w_orders_delete), { deleting = false }) {
         deleting = false
-        scope.launch { app.repo.edit(Change.DeleteOrder(id)) }
+        app.repo.submit(Change.DeleteOrder(id))
         onBack?.invoke()
     }
     if (renaming) {
         RenameDialog(order?.label, { renaming = false }) { label ->
             renaming = false
-            scope.launch { app.repo.edit(Change.OrderLabel(id, label)) }
+            app.repo.submit(Change.OrderLabel(id, label))
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -212,6 +210,10 @@ fun OrderDetail(app: App, id: String, onBack: (() -> Unit)?, onParcel: (String) 
         val o = order
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (o == null && row != null) {
+                    item { Text(stringResource(R.string.not_found), style = MaterialTheme.typography.titleMedium) }
+                    return@LazyColumn
+                }
                 if (o == null) {
                     item { Shimmer(Modifier.fillMaxWidth().height(140.dp)) }
                     return@LazyColumn
@@ -260,15 +262,15 @@ fun OrderDetail(app: App, id: String, onBack: (() -> Unit)?, onParcel: (String) 
                         listOfNotNull(
                             R.string.rename to { renaming = true },
                             (if (o.archived) R.string.w_orders_unarchive else R.string.w_orders_archiveAction) to
-                                { scope.launch { app.repo.edit(Change.OrderArchived(id, !o.archived)) } },
-                            if (o.archiveMode != "automatic") R.string.w_orders_archiveAutomatically to { scope.launch { app.repo.edit(Change.OrderArchived(id, null)) } } else null,
+                                { app.repo.submit(Change.OrderArchived(id, !o.archived)) },
+                            if (o.archiveMode != "automatic") R.string.w_orders_archiveAutomatically to { app.repo.submit(Change.OrderArchived(id, null)) } else null,
                             R.string.w_orders_delete to { deleting = true },
                         ),
                     )
                 }
                 o.url?.let { url ->
                     item(key = "shop") {
-                        FilledTonalButton({ context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }, Modifier.fillMaxWidth()) {
+                        FilledTonalButton({ openUrl(context, url) }, Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.open_shop))
                         }
                     }
@@ -304,7 +306,7 @@ fun OrderDetail(app: App, id: String, onBack: (() -> Unit)?, onParcel: (String) 
                             Text(
                                 if (parcel != null) stringResource(R.string.w_orders_itemIn, parcel.trackingNumber) else stringResource(R.string.w_orders_itemParcelUnknown),
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 60.dp).let { m -> if (parcel != null) m.clickable { onParcel(parcel.id) } else m },
+                                modifier = Modifier.padding(start = 60.dp).heightIn(min = 48.dp).let { m -> if (parcel != null) m.clickable { onParcel(parcel.id) } else m },
                             )
                         }
                     }

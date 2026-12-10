@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.core.net.toUri
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.Locale
@@ -49,7 +48,7 @@ fun SettingsScreen(app: App) {
                 Text(creds?.server.orEmpty(), style = MaterialTheme.typography.bodyLarge)
                 if (creds?.anonymous == true) {
                     Text(stringResource(R.string.read_only_no_sign_in), style = MaterialTheme.typography.bodyMedium)
-                    Button({ signingOut = true; scope.launch { app.signOut() } }, enabled = !signingOut, modifier = Modifier.fillMaxWidth()) {
+                    Button({ signingOut = true; app.signOut() }, enabled = !signingOut, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.sign_in))
                     }
                 } else {
@@ -57,7 +56,7 @@ fun SettingsScreen(app: App) {
                     Text(stringResource(R.string.signed_in_as, stringResource(role)), style = MaterialTheme.typography.bodyMedium)
                     Text(stringResource(R.string.sign_out_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(
-                        { signingOut = true; scope.launch { app.signOut() } },
+                        { signingOut = true; app.signOut() },
                         enabled = !signingOut,
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
                         modifier = Modifier.fillMaxWidth(),
@@ -68,19 +67,19 @@ fun SettingsScreen(app: App) {
                 val last = formatDateTime(lastSync, ZoneId.systemDefault(), Locale.getDefault())
                 Text(if (last == null) stringResource(R.string.never_synced) else stringResource(R.string.last_sync, last))
                 Text(stringResource(R.string.sync_auto), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FilledTonalButton({ scope.launch { app.repo.syncAll() } }, enabled = sync != SyncState.Running, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton({ app.repo.syncNow() }, enabled = sync != SyncState.Running, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(if (sync == SyncState.Running) R.string.syncing else R.string.sync_now))
                 }
             }
-            Section(stringResource(R.string.push_title)) {
-                val push by Push.state.collectAsStateWithLifecycle()
+            StuckChanges(app)
+            val push by Push.state.collectAsStateWithLifecycle()
+            Section(stringResource(if (push == Push.State.SERVER_UNSUPPORTED) R.string.push_title else R.string.push_title_plain)) {
                 val activity = context as? android.app.Activity
                 androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text(stringResource(R.string.push_switch), Modifier.weight(1f))
                     androidx.compose.material3.Switch(
                         push != Push.State.OFF,
                         { on -> if (on) activity?.let { Push.enable(it) } else Push.disable(context) },
-                        enabled = creds?.anonymous != true,
                     )
                 }
                 Text(
@@ -91,6 +90,8 @@ fun SettingsScreen(app: App) {
                             Push.State.WAITING -> R.string.push_waiting
                             Push.State.REGISTERED -> R.string.push_registered
                             Push.State.SERVER_UNSUPPORTED -> R.string.push_server_unsupported
+                            Push.State.FULL -> R.string.push_full
+                            Push.State.NOT_HTTPS -> R.string.push_not_https
                             Push.State.FAILED -> R.string.push_failed
                         },
                     ),
@@ -98,9 +99,9 @@ fun SettingsScreen(app: App) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (push == Push.State.NO_DISTRIBUTOR) {
-                    androidx.compose.material3.TextButton({
-                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, "https://f-droid.org/packages/io.heckel.ntfy/".toUri()))
-                    }) { Text(stringResource(R.string.push_get_ntfy)) }
+                    androidx.compose.material3.TextButton({ openUrl(context, "https://f-droid.org/packages/io.heckel.ntfy/") }) {
+                        Text(stringResource(R.string.push_get_ntfy))
+                    }
                 }
             }
             Section(stringResource(R.string.language)) {
@@ -120,8 +121,40 @@ fun SettingsScreen(app: App) {
             }
             Section(stringResource(R.string.about)) {
                 Text(stringResource(R.string.version, version))
-                Text(stringResource(R.string.read_only_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.about_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
+
+/** Changes the server keeps refusing for a reason other than "never": shown with "discard". */
+@Composable
+private fun StuckChanges(app: App) {
+    val pending by app.repo.pending.collectAsStateWithLifecycle(emptyList())
+    val stuck = pending.filter { it.parked }
+    if (stuck.isEmpty()) return
+    Section(stringResource(R.string.stuck_title)) {
+        Text(stringResource(R.string.stuck_hint), style = MaterialTheme.typography.bodySmall)
+        stuck.forEach { row ->
+            androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(changeLabel(row.change()))
+                    Text(errorText(row.lastError.orEmpty(), null), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.material3.TextButton({ app.repo.discard(row.seq) }) { Text(stringResource(R.string.discard)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun changeLabel(c: Change): String = stringResource(
+    when (c) {
+        is Change.ParcelLabel, is Change.OrderLabel -> R.string.rename
+        is Change.ParcelArchived -> if (c.archived) R.string.archive else R.string.unarchive
+        is Change.OrderArchived -> R.string.w_orders_archiveAction
+        is Change.ParcelManualStatus -> R.string.w_parcels_changeStatus
+        is Change.AddParcel -> R.string.add_parcel
+        is Change.DeleteParcel, is Change.DeleteOrder -> R.string.w_orders_delete
+    },
+)

@@ -55,8 +55,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
@@ -114,15 +115,14 @@ fun ParcelList(app: App, selected: String?, onSelect: (String) -> Unit, shared: 
     var sort by rememberSaveable { mutableStateOf(ParcelSort.UPDATED) }
     var carrier by rememberSaveable { mutableStateOf<String?>(null) }
     val book = LocalCarriers.current
-    val rows by remember { app.db.dao().parcels().map { list -> list.map { it.parcel() to it.search } } }
+    val rows by remember { app.db.dao().parcels().map { list -> list.map { it.parcel() to it.search } }.flowOn(Dispatchers.Default) }
         .collectAsStateWithLifecycle(null)
     val lastSync by app.repo.lastSync.collectAsStateWithLifecycle(null)
     val sync by app.repo.state.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
     val pending by app.repo.pendingTargets.collectAsStateWithLifecycle(emptyList())
     var adding by remember { mutableStateOf(false) }
     val editable = remember { canEdit(app.tokens.current()) }
-    if (adding) AddParcelDialog({ adding = false }) { change -> adding = false; scope.launch { app.repo.edit(change) } }
+    if (adding) AddParcelDialog({ adding = false }) { change -> adding = false; app.repo.submit(change) }
     val q = query.trim().lowercase()
     val inView = rows?.filter { (p, search) -> view.matches(p) && (q.isEmpty() || q in search) }?.map { it.first }
     val shown = inView?.filter { carrier == null || it.carrier == carrier }?.let { sortParcels(it, sort, book::name) }
@@ -159,7 +159,7 @@ fun ParcelList(app: App, selected: String?, onSelect: (String) -> Unit, shared: 
         }
         PullToRefreshBox(
             isRefreshing = sync == SyncState.Running,
-            onRefresh = { scope.launch { app.repo.syncAll() } },
+            onRefresh = { app.repo.syncNow() },
             modifier = Modifier.fillMaxSize(),
         ) {
             when {

@@ -1,7 +1,6 @@
 package app.openparcels
 
 import android.content.ClipData
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyListScope
@@ -53,6 +53,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -63,9 +65,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -76,22 +79,34 @@ import java.util.Locale
  * One parcel as the web's detail page: header, delivery card, usual arrival, map, timeline,
  * items, connections and facts. In two panes the bar carries no title (the header shows it).
  */
+/** A loaded database answer, so "not there" differs from "not read yet". */
+class Loaded<T>(val value: T)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ParcelDetail(app: App, id: String, onBack: (() -> Unit)?, onOrder: (String) -> Unit, shared: SharedScope?) {
-    val parcel by remember(id) { app.db.dao().parcel(id).map { it?.parcel() } }.collectAsStateWithLifecycle(null)
-    LaunchedEffect(id) { app.repo.refreshParcel(id) }
+fun ParcelDetail(app: App, requestedId: String, onBack: (() -> Unit)?, onOrder: (String) -> Unit, shared: SharedScope?) {
+    // A parcel added offline gets its server id once sent: follow it.
+    val swapped by remember(requestedId) { app.repo.swappedId(requestedId) }.collectAsStateWithLifecycle(null)
+    val id = swapped ?: requestedId
+    val row by remember(id) { app.db.dao().parcel(id).map { r -> Loaded(r) }.flowOn(Dispatchers.Default) }
+        .collectAsStateWithLifecycle(null)
+    val parcel = row?.value?.let { r -> runCatching { r.parcel() }.getOrNull() }
+    var fetched by remember(id) { mutableStateOf(false) }
+    // A detail that lost its timeline (changed by a sync or an edit) is fetched again while open.
+    LaunchedEffect(id, row?.value?.full) {
+        if (row?.value?.full != true) app.repo.refreshParcel(id)
+        fetched = true
+    }
     val pending by app.repo.pendingTargets.collectAsStateWithLifecycle(emptyList())
     val editable = remember { canEdit(app.tokens.current()) }
-    val scope = rememberCoroutineScope()
     var renaming by remember { mutableStateOf(false) }
     if (renaming) {
         RenameDialog(parcel?.label, { renaming = false }) { label ->
             renaming = false
-            scope.launch { app.repo.edit(Change.ParcelLabel(id, label)) }
+            app.repo.submit(Change.ParcelLabel(id, label))
         }
     }
-    val edit: (Change) -> Unit = { c -> scope.launch { app.repo.edit(c) } }
+    val edit: (Change) -> Unit = { c -> app.repo.submit(c) }
     var deleting by remember { mutableStateOf(false) }
     var statusing by remember { mutableStateOf(false) }
     if (deleting) ConfirmDialog(stringResource(R.string.w_parcels_confirmDelete), stringResource(R.string.w_orders_delete), { deleting = false }) {
@@ -117,7 +132,9 @@ fun ParcelDetail(app: App, id: String, onBack: (() -> Unit)?, onOrder: (String) 
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (p == null) {
+                if (p == null && row != null && fetched) {
+                    item { Text(stringResource(R.string.not_found), style = MaterialTheme.typography.titleMedium) }
+                } else if (p == null) {
                     item { Shimmer(Modifier.fillMaxWidth().height(160.dp)) }
                     items(4) { Shimmer(Modifier.fillMaxWidth().height(56.dp)) }
                 } else {
@@ -231,14 +248,14 @@ private fun EtaCard(app: App, p: Parcel) {
             }
             val photo = p.deliveryPhoto
             if (p.delivered && photo != null) {
-                val context = LocalContext.current
                 val url = app.api.absolute(photo)
+                var viewing by remember { mutableStateOf(false) }
+                if (viewing && url != null) PhotoViewer(url, stringResource(R.string.w_parcels_deliveryPhoto)) { viewing = false }
                 Spacer(Modifier.height(12.dp))
                 AsyncImage(
                     url, stringResource(R.string.w_parcels_deliveryPhoto),
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(12.dp))
-                        .clickable { url?.let { context.startActivity(Intent(Intent.ACTION_VIEW, it.toUri())) } },
+                    modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(RoundedCornerShape(12.dp)).clickable { viewing = true },
                 )
             }
         }
@@ -457,7 +474,7 @@ private fun Facts(p: Parcel, onOrder: (String) -> Unit) {
             }
             formatDateTime(p.updatedAt, zone, Locale.getDefault())?.let { Fact(stringResource(R.string.w_parcels_columnUpdated), it) }
             p.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { url ->
-                FilledTonalButton({ context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }, Modifier.fillMaxWidth()) {
+                FilledTonalButton({ openUrl(context, url) }, Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.w_parcels_openOnCarrierSite))
                 }
             }
@@ -479,8 +496,9 @@ fun ItemRow(item: Item, status: String?) {
     val locale = Locale.getDefault()
     val look = parcelLook(status ?: "unknown")
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        if (item.imageUrl != null) {
-            Picture(item.imageUrl, look.icon, Modifier.size(48.dp))
+        val picture = resolveServerUrl(LocalServer.current, item.imageUrl)
+        if (picture != null) {
+            Picture(picture, look.icon, Modifier.size(48.dp))
         } else {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(look.container), contentAlignment = Alignment.Center) {
                 Icon(ParcelIcon, null, tint = look.content, modifier = Modifier.size(26.dp))
@@ -571,4 +589,31 @@ fun checkAnswer(
         names("waiting").takeIf { it.isNotEmpty() }?.let { waiting.format(it) },
     )
     return lines.joinToString("\n").ifEmpty { nothing }
+}
+
+/** A server photo full screen, pinch to zoom; loaded through Coil with the bearer token. */
+@Composable
+fun PhotoViewer(url: String, description: String, onClose: () -> Unit) {
+    androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        var scale by remember { mutableStateOf(1f) }
+        var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+        Box(
+            Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        scale = (scale * zoom).coerceIn(1f, 6f)
+                        offset = if (scale == 1f) androidx.compose.ui.geometry.Offset.Zero else offset + pan
+                    }
+                }
+                .clickable(onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                url, description, contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y
+                },
+            )
+        }
+    }
 }

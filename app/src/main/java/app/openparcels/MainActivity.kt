@@ -12,6 +12,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
@@ -92,6 +93,11 @@ enum class Tab(val label: Int, val icon: ImageVector, val inBar: Boolean) {
     MORE(R.string.tab_more, Icons.Filled.Menu, true),
 }
 
+private val tabListSaver = androidx.compose.runtime.saveable.listSaver<List<Tab>, String>(
+    save = { list -> list.map { it.name } },
+    restore = { names -> names.map { Tab.valueOf(it) } },
+)
+
 /** Every page, for the rail on tablets (MORE is the phone's overflow). */
 val RAIL_TABS = Tab.entries.filter { it != Tab.MORE }
 
@@ -99,21 +105,49 @@ val RAIL_TABS = Tab.entries.filter { it != Tab.MORE }
 @Composable
 fun Shell(app: App) {
     var tab by rememberSaveable { mutableStateOf(Tab.PARCELS) }
+    // Back walks the pages visited; a detail opened from another page returns to it when closed.
+    var history by rememberSaveable(stateSaver = tabListSaver) { mutableStateOf(emptyList<Tab>()) }
+    var parcelFrom by rememberSaveable { mutableStateOf<Tab?>(null) }
+    var orderFrom by rememberSaveable { mutableStateOf<Tab?>(null) }
+    val go: (Tab) -> Unit = { t ->
+        if (t != tab) {
+            history = (history - t) + tab
+            tab = t
+        }
+    }
+    val back: () -> Unit = {
+        tab = history.last()
+        history = history.dropLast(1)
+    }
+    androidx.activity.compose.BackHandler(history.isNotEmpty()) { back() }
     var parcelId by rememberSaveable { mutableStateOf<String?>(null) }
     var orderId by rememberSaveable { mutableStateOf<String?>(null) }
     val online by app.online.online.collectAsStateWithLifecycle()
     val sync by app.repo.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
-    LaunchedEffect(Unit) { app.repo.notices.collect { snackbar.showSnackbar(context.getString(it)) } }
+    val notice by app.repo.notice.collectAsStateWithLifecycle()
+    LaunchedEffect(notice) {
+        val n = notice ?: return@LaunchedEffect
+        app.repo.noticeShown()
+        snackbar.showSnackbar(context.getString(n))
+    }
     val carriersJson by app.repo.carriers.collectAsStateWithLifecycle(null)
     val book = remember(carriersJson) {
         val list = carriersJson?.let { runCatching { ApiJson.decodeFromString(kotlinx.serialization.builtins.ListSerializer(CarrierInfo.serializer()), it) }.getOrNull() }
         if (list == null) CarrierBook.EMPTY else CarrierBook(list.associateBy { it.id }, app.tokens.current()?.server)
     }
-    val openParcel: (String) -> Unit = { parcelId = it; tab = Tab.PARCELS }
-    val openOrder: (String) -> Unit = { orderId = it; tab = Tab.ORDERS }
-    androidx.compose.runtime.CompositionLocalProvider(LocalCarriers provides book) {
+    val openParcel: (String) -> Unit = { parcelId = it; if (tab != Tab.PARCELS) parcelFrom = tab; go(Tab.PARCELS) }
+    val openOrder: (String) -> Unit = { orderId = it; if (tab != Tab.ORDERS) orderFrom = tab; go(Tab.ORDERS) }
+    val selectParcel: (String?) -> Unit = { id ->
+        parcelId = id
+        if (id == null && parcelFrom != null && history.isNotEmpty()) { parcelFrom = null; back() }
+    }
+    val selectOrder: (String?) -> Unit = { id ->
+        orderId = id
+        if (id == null && orderFrom != null && history.isNotEmpty()) { orderFrom = null; back() }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalCarriers provides book, LocalServer provides app.tokens.current()?.server) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
         val twoPane = maxWidth >= 840.dp
@@ -122,15 +156,15 @@ fun Shell(app: App) {
                 ConnectionBanner(online, sync is SyncState.Failed && online)
                 AnimatedContent(tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab") { current ->
                     when (current) {
-                        Tab.PARCELS -> ParcelsPane(app, twoPane, parcelId, { parcelId = it }, openOrder)
-                        Tab.ORDERS -> OrdersPane(app, twoPane, orderId, { orderId = it }, openParcel)
+                        Tab.PARCELS -> ParcelsPane(app, twoPane, parcelId, selectParcel, openOrder)
+                        Tab.ORDERS -> OrdersPane(app, twoPane, orderId, selectOrder, openParcel)
                         Tab.MAP -> MapScreen(app, openParcel)
                         Tab.CALENDAR -> CalendarScreen(app, openParcel, openOrder)
                         Tab.RETURNS -> ReturnsScreen(app, openOrder, openParcel)
                         Tab.INTEGRATIONS -> IntegrationsScreen(app)
                         Tab.ADMIN -> AdminScreen(app)
                         Tab.SETTINGS -> SettingsScreen(app)
-                        Tab.MORE -> MoreScreen(RAIL_TABS.filter { !it.inBar }) { tab = it }
+                        Tab.MORE -> MoreScreen(RAIL_TABS.filter { !it.inBar }) { go(it) }
                     }
                 }
             }
@@ -140,24 +174,24 @@ fun Shell(app: App) {
                 NavigationRail(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())) {
                     RAIL_TABS.forEach { t ->
                         NavigationRailItem(
-                            selected = tab == t, onClick = { tab = t },
+                            selected = tab == t, onClick = { go(t) },
                             icon = { Icon(t.icon, null) }, label = { Text(stringResource(t.label)) },
                         )
                     }
                 }
-                content(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing))
+                content(Modifier.weight(1f).windowInsetsPadding(WindowInsets.safeDrawing).imePadding())
             }
         } else {
             Scaffold(bottomBar = {
                 NavigationBar {
                     Tab.entries.filter { it.inBar }.forEach { t ->
                         NavigationBarItem(
-                            selected = tab == t || (t == Tab.MORE && !tab.inBar), onClick = { tab = t },
+                            selected = tab == t || (t == Tab.MORE && !tab.inBar), onClick = { go(t) },
                             icon = { Icon(t.icon, null) }, label = { Text(stringResource(t.label), maxLines = 1) },
                         )
                     }
                 }
-            }) { padding -> content(Modifier.padding(padding).consumeWindowInsets(padding)) }
+            }) { padding -> content(Modifier.padding(padding).consumeWindowInsets(padding).imePadding()) }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 80.dp))
     }
@@ -191,8 +225,11 @@ object Language {
 
     fun wrap(base: android.content.Context): android.content.Context {
         val tag = chosen(base) ?: return base
+        val locale = java.util.Locale.forLanguageTag(tag)
+        // Dates, numbers and money are formatted with the default locale: it follows the choice too.
+        java.util.Locale.setDefault(locale)
         val config = android.content.res.Configuration(base.resources.configuration)
-        config.setLocale(java.util.Locale.forLanguageTag(tag))
+        config.setLocale(locale)
         return base.createConfigurationContext(config)
     }
 }

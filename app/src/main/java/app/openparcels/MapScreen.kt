@@ -37,12 +37,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /** The live map: active parcels at their last place, live couriers, home; and the list beside it. */
 @Composable
 fun MapScreen(app: App, onParcel: (String) -> Unit) {
-    val parcels by remember { app.db.dao().parcels().map { rows -> rows.map { it.parcel() }.filter { it.active } } }.collectAsStateWithLifecycle(emptyList())
+    val parcels by remember { app.db.dao().parcels().map { rows -> rows.map { it.parcel() }.filter { it.active } }.flowOn(Dispatchers.Default) }.collectAsStateWithLifecycle(emptyList())
     val layersJson by app.repo.mapLayers.collectAsStateWithLifecycle(null)
     val settingsJson by app.repo.settings.collectAsStateWithLifecycle(null)
     val layers = remember(layersJson) { layersJson?.let { runCatching { ApiJson.decodeFromString(MapLayers.serializer(), it) }.getOrNull() } }
