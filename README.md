@@ -48,6 +48,13 @@ Needs the Android SDK (platform 36) and a JDK 17+. On the NAS:
 
 `scripts/build.sh` builds the debug APK, runs lint (warnings are errors) and the unit tests.
 
+Release: `scripts/build-release.sh` (from the t3code container) builds the minified, signed
+APK into `dist/open-parcels-<version>-release.apk`. The key is never in the repository: it is
+`~/.config/open-parcels-android/release.jks` with `keystore.properties` beside it (both mode
+600); Gradle reads the properties file named by `OPENPARCELS_SIGNING_PROPERTIES` (or
+`-Popenparcels.signing=…`). Signing certificate SHA-256 (for Obtainium / IzzyOnDroid):
+`9A:F9:CB:E7:EA:8F:B6:39:19:E7:6F:1C:CC:4E:DF:96:1B:41:82:9F:21:CF:71:A5:B1:AF:89:DC:F2:48:A3:D3`.
+
 ## Open
 
 The server side of push (above), F-Droid / IzzyOnDroid / Accrescent listings. See

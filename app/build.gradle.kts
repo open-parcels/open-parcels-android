@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -14,14 +16,31 @@ android {
         applicationId = "app.openparcels"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+    }
+    // The release key lives outside the repository. Its keystore.properties (storeFile relative
+    // to it, storePassword, keyAlias, keyPassword) is named by OPENPARCELS_SIGNING_PROPERTIES or
+    // the Gradle property openparcels.signing; without it the release APK is left unsigned.
+    val signingFile = (System.getenv("OPENPARCELS_SIGNING_PROPERTIES") ?: findProperty("openparcels.signing") as String?)
+        ?.let { file(it) }?.takeIf { it.isFile }
+    signingConfigs {
+        if (signingFile != null) {
+            create("release") {
+                val p = Properties().apply { signingFile.inputStream().use { load(it) } }
+                storeFile = signingFile.parentFile.resolve(p.getProperty("storeFile"))
+                storePassword = p.getProperty("storePassword")
+                keyAlias = p.getProperty("keyAlias")
+                keyPassword = p.getProperty("keyPassword")
+            }
+        }
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
-            // Signed with the debug key until a release key exists (sideloading only).
-            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (signingFile != null) signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
