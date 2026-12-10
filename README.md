@@ -18,25 +18,15 @@ Android 12+), Room, WorkManager, OkHttp, Coil. No Google Play services, no analy
 
 The app registers as a UnifiedPush receiver (`org.unifiedpush.android:connector`, any
 distributor such as ntfy; no Google/FCM). A push is only a "something changed, sync now" ping:
-its content is ignored and it carries no personal data. The server does not offer this yet, so
-the setting reads "Push (needs server support)" and the app falls back to hourly sync and
-syncing when the connection returns.
+its content is ignored and it carries no personal data.
 
-What the server needs (proposed):
-
-- `PUT /api/v1/push/endpoint`, read scope (readers too), body
-  `{"endpoint": "<UnifiedPush URL>", "name": "Android · <model>"}`; stores one endpoint per
-  token login (`login.id` of the bearer token) and answers `204` (or the stored entry). A new
-  endpoint for the same login replaces the old one.
-- `DELETE /api/v1/push/endpoint`: forgets this login's endpoint (`204`). Logging out or
-  ending the login (`/logins/logout`, `DELETE /logins/{id}`) also forgets it.
-- Delivery: on any change the app shows (parcel/order/return created, updated or deleted;
-  what the SSE stream already emits), `POST` to each endpoint with body `{"sync":true}` (or an
-  empty body), `Content-Type: application/json`, header `TTL: 3600`, coalesced to at most
-  one ping per endpoint per ~30 s. No tracking numbers, names or addresses in the body.
-- A `404`/`410` from the push server means the endpoint is gone: delete it.
-- Optional later: RFC 8291 encryption (Web Push keys from the connector) if a payload is ever
-  sent; not needed for an empty ping.
+The endpoint goes to `PUT /api/v1/push/endpoints/{id}` with `{"endpoint": "<https URL>",
+"name": "Android · <model>"}`; `{id}` is a random installation id the app makes once (32 bytes,
+base64url) and keeps. It is sent again when the distributor changes the endpoint and after
+each sign-in, and removed with `DELETE /api/v1/push/endpoints/{id}` on sign-out and when push
+is switched off. A server without the route answers 404: the setting then reads "Push (needs
+server support)" and the app keeps its hourly and on-reconnect syncs. A full server answers
+409 `push_endpoints_full`, shown as such.
 
 ## Build
 

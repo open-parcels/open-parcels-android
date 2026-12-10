@@ -2,10 +2,8 @@ package app.openparcels
 
 import android.app.Activity
 import android.content.Context
+import android.util.Base64
 import androidx.core.content.edit
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -17,27 +15,52 @@ import org.unifiedpush.android.connector.UnifiedPush
 import org.unifiedpush.android.connector.data.PushEndpoint
 import org.unifiedpush.android.connector.data.PushMessage
 import java.io.IOException
+import java.security.SecureRandom
+
+/** What registering an endpoint with the server came to. */
+enum class PushRegistration { REGISTERED, SERVER_TOO_OLD, FULL, NOT_HTTPS, FAILED }
+
+/** The server's answer to `PUT /api/v1/push/endpoints/{id}` in words (404 = route missing = old server). */
+fun pushOutcome(error: IOException?): PushRegistration = when {
+    error == null -> PushRegistration.REGISTERED
+    error is HttpException && error.status == 404 -> PushRegistration.SERVER_TOO_OLD
+    error is HttpException && error.code == "push_endpoints_full" -> PushRegistration.FULL
+    else -> PushRegistration.FAILED
+}
+
+/** A random installation id: 32 bytes, base64url without padding (43 characters, a capability). */
+fun newInstallationId(random: SecureRandom = SecureRandom()): String {
+    val bytes = ByteArray(32).also { random.nextBytes(it) }
+    return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+}
 
 /**
  * "Something changed, sync now" pings over UnifiedPush (a self-hosted distributor such as ntfy;
- * no Google services). A push carries no data: it only starts the sync worker.
+ * no Google services). A ping's content is ignored: any ping starts the sync worker.
  *
- * The server side does not exist yet. The app offers the endpoint at
- * `PUT /api/v1/push/endpoint` (proposed, see README "Push"); until the server answers it, the
- * setting says that the server needs support for it.
+ * The endpoint goes to `PUT /api/v1/push/endpoints/{installation id}`; a server without the route
+ * (404) keeps the "needs server support" label. It is registered again when the endpoint changes
+ * and after sign-in, and removed on sign-out and when switched off.
  */
 object Push {
     const val INSTANCE = "default"
 
-    enum class State { OFF, NO_DISTRIBUTOR, WAITING, REGISTERED, SERVER_UNSUPPORTED, FAILED }
+    enum class State { OFF, NO_DISTRIBUTOR, WAITING, REGISTERED, SERVER_UNSUPPORTED, FULL, NOT_HTTPS, FAILED }
 
     private val stateFlow = MutableStateFlow(State.OFF)
     val state: StateFlow<State> = stateFlow
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private fun prefs(c: Context) = c.getSharedPreferences("push", Context.MODE_PRIVATE)
 
     fun enabled(c: Context) = prefs(c).getBoolean("enabled", false)
+
+    /** Generated once and kept; the server knows this device's endpoint under it. */
+    fun installationId(c: Context): String {
+        prefs(c).getString("installation", null)?.let { return it }
+        val id = newInstallationId()
+        prefs(c).edit { putString("installation", id) }
+        return id
+    }
 
     fun load(c: Context) {
         val p = prefs(c)
@@ -60,29 +83,49 @@ object Push {
         }
     }
 
+    /** Switched off: the distributor and the server forget this device. */
     fun disable(c: Context) {
         prefs(c).edit { putBoolean("enabled", false) }
         UnifiedPush.unregister(c, INSTANCE)
         stateFlow.value = State.OFF
-        scope.launch { runCatching { App.of(c).api.unregisterPush() } }
+        App.of(c).scope.launch { unregister(c) }
     }
 
-    /** Tells the server where to ping this device. */
+    /** DELETE the server's entry (sign-out, switched off); a missing route or entry is fine. */
+    suspend fun unregister(c: Context) {
+        if (!enabled(c) && prefs(c).getString("endpoint", null) == null) return
+        try {
+            App.of(c).api.unregisterPush(installationId(c))
+        } catch (_: IOException) {
+            // Offline or an old server: nothing to undo there.
+        }
+    }
+
+    /** Tells the server where to ping this device. Only https endpoints are accepted. */
     fun offer(c: Context, endpoint: String) {
-        scope.launch {
-            val app = App.of(c)
+        val app = App.of(c)
+        app.scope.launch {
             if (app.tokens.current() == null) return@launch
+            if (!endpoint.startsWith("https://")) {
+                set(c, State.NOT_HTTPS)
+                return@launch
+            }
             val body = buildJsonObject {
-                put("endpoint", JsonPrimitive(endpoint))
-                put("name", JsonPrimitive("Android · ${android.os.Build.MODEL}"))
+                put("endpoint", JsonPrimitive(endpoint.take(2048)))
+                put("name", JsonPrimitive("Android · ${android.os.Build.MODEL}".take(100)))
             }.toString()
-            set(c, try {
-                app.api.registerPush(body)
-                State.REGISTERED
-            } catch (e: HttpException) {
-                if (e.status == 404 || e.status == 405) State.SERVER_UNSUPPORTED else State.FAILED
-            } catch (_: IOException) {
-                State.FAILED
+            val error = try {
+                app.api.registerPush(installationId(c), body)
+                null
+            } catch (e: IOException) {
+                e
+            }
+            set(c, when (pushOutcome(error)) {
+                PushRegistration.REGISTERED -> State.REGISTERED
+                PushRegistration.SERVER_TOO_OLD -> State.SERVER_UNSUPPORTED
+                PushRegistration.FULL -> State.FULL
+                PushRegistration.NOT_HTTPS -> State.NOT_HTTPS
+                PushRegistration.FAILED -> State.FAILED
             })
         }
     }
