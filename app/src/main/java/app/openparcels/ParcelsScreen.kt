@@ -122,7 +122,15 @@ fun ParcelList(app: App, selected: String?, onSelect: (String) -> Unit, shared: 
     val shown = rows?.filter { (p, search) -> view.matches(p) && (q.isEmpty() || q in search) }?.map { it.first }
 
     Column(modifier) {
-        SearchField(query) { query = it }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SearchField(query) { query = it } }
+            // At the top, not as a corner FAB: floating video windows cover the bottom-right corner.
+            if (editable) {
+                androidx.compose.material3.FilledTonalIconButton({ adding = true }, Modifier.padding(top = 8.dp, end = 12.dp)) {
+                    Icon(Icons.Filled.Add, stringResource(R.string.add_parcel))
+                }
+            }
+        }
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             val views = listOf(ParcelView.ACTIVE to R.string.view_active, ParcelView.DELIVERED to R.string.view_delivered,
                 ParcelView.ARCHIVED to R.string.view_archived)
@@ -145,19 +153,11 @@ fun ParcelList(app: App, selected: String?, onSelect: (String) -> Unit, shared: 
                     if (q.isEmpty()) stringResource(R.string.empty_parcels) else stringResource(R.string.empty_search, query.trim()),
                     if (q.isEmpty()) stringResource(R.string.empty_parcels_hint) else "",
                 )
-                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp)) {
+                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp)) {
                     items(shown, key = { it.id }) { p ->
                         ParcelRowView(app, p, p.id == selected, p.id in pending, shared, Modifier.animateItem()) { onSelect(p.id) }
                     }
                 }
-            }
-            if (editable) {
-                androidx.compose.material3.ExtendedFloatingActionButton(
-                    onClick = { adding = true },
-                    icon = { Icon(Icons.Filled.Add, null) },
-                    text = { Text(stringResource(R.string.add_parcel)) },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-                )
             }
         }
     }
