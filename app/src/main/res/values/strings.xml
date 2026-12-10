@@ -127,4 +127,13 @@
     <string name="sort_by">Sort</string>
     <string name="language">Language</string>
     <string name="language_system">As the system</string>
+    <string name="push_title">Push (needs server support)</string>
+    <string name="push_switch">Sync when the server pings</string>
+    <string name="push_hint">Uses UnifiedPush through a distributor app such as ntfy; no Google services. A ping carries no data, it only starts a sync. The server must support push for this to work.</string>
+    <string name="push_no_distributor">No UnifiedPush distributor is installed. Install one, e.g. ntfy.</string>
+    <string name="push_waiting">Waiting for the distributor…</string>
+    <string name="push_registered">On: the server pings this device when something changes.</string>
+    <string name="push_server_unsupported">This server does not support push yet. The app keeps syncing every hour and when the connection returns.</string>
+    <string name="push_failed">Registering for push failed; it is tried again at the next sign-in or switch.</string>
+    <string name="push_get_ntfy">Get ntfy (F-Droid)</string>
 </resources>

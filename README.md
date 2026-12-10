@@ -11,7 +11,32 @@ Android 12+), Room, WorkManager, OkHttp, Coil. No Google Play services, no analy
   refresh, details with journey and items; list and detail side by side on tablets.
 - Everything shown lives in Room and pictures in a disk cache: the app opens offline, shows a
   "Reconnecting…" banner and syncs when the network returns, plus hourly.
-- Read only for now: no edits, so nothing needs queuing offline.
+- Edits to parcels and orders (rename, archive, status, add, delete) are applied at once and
+  queued in Room until the server has them; admin and integration pages need the server.
+
+## Push
+
+The app registers as a UnifiedPush receiver (`org.unifiedpush.android:connector`, any
+distributor such as ntfy; no Google/FCM). A push is only a "something changed, sync now" ping:
+its content is ignored and it carries no personal data. The server does not offer this yet, so
+the setting reads "Push (needs server support)" and the app falls back to hourly sync and
+syncing when the connection returns.
+
+What the server needs (proposed):
+
+- `PUT /api/v1/push/endpoint`, read scope (readers too), body
+  `{"endpoint": "<UnifiedPush URL>", "name": "Android · <model>"}`; stores one endpoint per
+  token login (`login.id` of the bearer token) and answers `204` (or the stored entry). A new
+  endpoint for the same login replaces the old one.
+- `DELETE /api/v1/push/endpoint`: forgets this login's endpoint (`204`). Logging out or
+  ending the login (`/logins/logout`, `DELETE /logins/{id}`) also forgets it.
+- Delivery: on any change the app shows (parcel/order/return created, updated or deleted;
+  what the SSE stream already emits), `POST` to each endpoint with body `{"sync":true}` (or an
+  empty body), `Content-Type: application/json`, header `TTL: 3600`, coalesced to at most
+  one ping per endpoint per ~30 s. No tracking numbers, names or addresses in the body.
+- A `404`/`410` from the push server means the endpoint is gone: delete it.
+- Optional later: RFC 8291 encryption (Web Push keys from the connector) if a payload is ever
+  sent; not needed for an empty ping.
 
 ## Build
 
@@ -25,5 +50,5 @@ Needs the Android SDK (platform 36) and a JDK 17+. On the NAS:
 
 ## Open
 
-UnifiedPush notifications, edit actions (rename, archive, mark delivered) with an offline queue,
-release signing, F-Droid / IzzyOnDroid / Accrescent.
+The server side of push (above), F-Droid / IzzyOnDroid / Accrescent listings. See
+docs/parity.md for the web features that are not in the app yet.

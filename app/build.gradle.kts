@@ -60,6 +60,8 @@ dependencies {
     // Pictures with the bearer header, kept in a disk cache for offline use.
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
+    // "Sync now" pings from a self-hosted UnifiedPush distributor (e.g. ntfy), no Google services.
+    implementation("org.unifiedpush.android:connector:3.3.6")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
 }

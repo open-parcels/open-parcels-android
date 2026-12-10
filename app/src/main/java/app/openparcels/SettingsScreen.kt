@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.net.toUri
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.Locale
@@ -69,6 +70,37 @@ fun SettingsScreen(app: App) {
                 Text(stringResource(R.string.sync_auto), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FilledTonalButton({ scope.launch { app.repo.syncAll() } }, enabled = sync != SyncState.Running, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(if (sync == SyncState.Running) R.string.syncing else R.string.sync_now))
+                }
+            }
+            Section(stringResource(R.string.push_title)) {
+                val push by Push.state.collectAsStateWithLifecycle()
+                val activity = context as? android.app.Activity
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Text(stringResource(R.string.push_switch), Modifier.weight(1f))
+                    androidx.compose.material3.Switch(
+                        push != Push.State.OFF,
+                        { on -> if (on) activity?.let { Push.enable(it) } else Push.disable(context) },
+                        enabled = creds?.anonymous != true,
+                    )
+                }
+                Text(
+                    stringResource(
+                        when (push) {
+                            Push.State.OFF -> R.string.push_hint
+                            Push.State.NO_DISTRIBUTOR -> R.string.push_no_distributor
+                            Push.State.WAITING -> R.string.push_waiting
+                            Push.State.REGISTERED -> R.string.push_registered
+                            Push.State.SERVER_UNSUPPORTED -> R.string.push_server_unsupported
+                            Push.State.FAILED -> R.string.push_failed
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (push == Push.State.NO_DISTRIBUTOR) {
+                    androidx.compose.material3.TextButton({
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, "https://f-droid.org/packages/io.heckel.ntfy/".toUri()))
+                    }) { Text(stringResource(R.string.push_get_ntfy)) }
                 }
             }
             Section(stringResource(R.string.language)) {

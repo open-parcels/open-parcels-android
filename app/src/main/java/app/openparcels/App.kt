@@ -52,6 +52,7 @@ class App : Application(), SingletonImageLoader.Factory {
         )
         signedInState.value = tokens.current() != null
         AppTheme.load(this)
+        Push.load(this)
         api = Api(http, tokens)
         repo = Repository(api, db.dao()) { SyncWorker.runNow(this) }
         online = Connectivity(this) { SyncWorker.runNow(this) }
@@ -65,6 +66,7 @@ class App : Application(), SingletonImageLoader.Factory {
         signedInState.value = true
         SyncWorker.schedule(this)
         SyncWorker.runNow(this)
+        Push.reoffer(this)
     }
 
     /** Ends the login on the server when reachable, then forgets the tokens and the offline copy. */
@@ -77,6 +79,7 @@ class App : Application(), SingletonImageLoader.Factory {
                 // Offline: the login ends by itself after 30 days without a refresh.
             }
         }
+        if (Push.enabled(this)) Push.disable(this)
         tokens.signOut()
         SyncWorker.cancel(this)
         db.dao().clearAll()

@@ -126,4 +126,13 @@
     <string name="sort_by">Sortierung</string>
     <string name="language">Sprache</string>
     <string name="language_system">Wie das System</string>
+    <string name="push_title">Push (braucht Server-Unterstützung)</string>
+    <string name="push_switch">Synchronisieren, wenn der Server anstößt</string>
+    <string name="push_hint">Nutzt UnifiedPush über eine Verteiler-App wie ntfy; keine Google-Dienste. Ein Anstoß enthält keine Daten, er startet nur eine Synchronisierung. Der Server muss Push unterstützen.</string>
+    <string name="push_no_distributor">Kein UnifiedPush-Verteiler installiert. Installiere einen, z. B. ntfy.</string>
+    <string name="push_waiting">Warte auf den Verteiler…</string>
+    <string name="push_registered">An: der Server stößt dieses Gerät an, wenn sich etwas ändert.</string>
+    <string name="push_server_unsupported">Dieser Server unterstützt Push noch nicht. Die App synchronisiert weiter stündlich und sobald die Verbindung zurück ist.</string>
+    <string name="push_failed">Die Push-Anmeldung ist fehlgeschlagen; sie wird bei der nächsten Anmeldung oder beim Umschalten erneut versucht.</string>
+    <string name="push_get_ntfy">ntfy holen (F-Droid)</string>
 </resources>
