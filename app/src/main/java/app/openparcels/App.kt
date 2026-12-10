@@ -51,6 +51,7 @@ class App : Application(), SingletonImageLoader.Factory {
             },
         )
         signedInState.value = tokens.current() != null
+        AppTheme.load(this)
         api = Api(http, tokens)
         repo = Repository(api, db.dao()) { SyncWorker.runNow(this) }
         online = Connectivity(this) { SyncWorker.runNow(this) }
