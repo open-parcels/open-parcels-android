@@ -71,7 +71,7 @@ fun formJson(fields: List<Field>, values: Map<String, String>): JsonObject = bui
         val type = if (f.schema["enum"] != null) "enum" else f.schema.str("type") ?: "string"
         when (type) {
             "boolean" -> put(f.name, JsonPrimitive(raw == "true"))
-            "number", "integer" -> raw.trim().toDoubleOrNull()?.let {
+            "number", "integer" -> parseNumber(raw)?.let {
                 put(f.name, if (type == "integer") JsonPrimitive(it.toLong()) else JsonPrimitive(it))
             }
             "array" -> put(f.name, JsonArray(raw.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { JsonPrimitive(it) }))
@@ -103,7 +103,9 @@ fun SchemaForm(fields: List<Field>, values: SnapshotStateMap<String, String>, en
                 enum != null -> Column {
                     Text(label, style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        enum.forEach { option -> FilterChip(values[f.name] == option, { values[f.name] = option }, { Text(option) }, enabled = enabled) }
+                        enum.forEach { option ->
+                            FilterChip(values[f.name] == option, { values[f.name] = option }, { Text(enumTitle(f.schema, option)) }, enabled = enabled)
+                        }
                     }
                 }
                 f.schema.str("type") == "boolean" -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -136,4 +138,14 @@ fun SchemaForm(fields: List<Field>, values: SnapshotStateMap<String, String>, en
             if (help != null) Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
         }
     }
+}
+
+/** "3,5" and "3.5" both: phones in many languages type a decimal comma. */
+fun parseNumber(raw: String): Double? = raw.trim().replace(',', '.').toDoubleOrNull()
+
+/** An enum option's own title (`anyOf` constants with `title`), else its value made readable. */
+fun enumTitle(schema: JsonObject, option: String): String {
+    val variants = (schema["anyOf"] ?: schema["oneOf"]) as? JsonArray
+    val titled = variants?.filterIsInstance<JsonObject>()?.firstOrNull { (it["const"] as? JsonPrimitive)?.content == option }?.str("title")
+    return titled ?: readableId(option)
 }

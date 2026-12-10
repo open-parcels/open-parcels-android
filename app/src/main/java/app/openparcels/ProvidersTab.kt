@@ -71,7 +71,7 @@ fun ProvidersTab(app: App, themesOnly: Boolean) {
     var source by rememberSaveable { mutableStateOf("verified") }
     val installed = rememberRemote(app, "providers-installed", "api/v1/providers/installed")
     val available = rememberRemote(app, "providers-available:$source", "api/v1/providers/available", mapOf("source" to source))
-    var consent by remember { mutableStateOf<Pair<String, String?>?>(null) }
+    var consent by remember { mutableStateOf<InstallRequest?>(null) }
     var fromUrl by remember { mutableStateOf(false) }
     val writer = rememberWriter { installed.reload(); available.reload() }
     val context = LocalContext.current
@@ -82,11 +82,12 @@ fun ProvidersTab(app: App, themesOnly: Boolean) {
             app.api.write("POST", "api/v1/providers/upload", body.toString())
         }
     }
-    consent?.let { (url, ref) -> ConsentDialog(app, url, ref, if (tab == "available") source else "url", { consent = null }) { consent = null; installed.reload(); available.reload() } }
-    if (fromUrl) UrlDialog({ fromUrl = false }) { url, ref -> fromUrl = false; consent = url to ref }
+    consent?.let { r -> ConsentDialog(app, r.url, r.ref, r.source, { consent = null }) { consent = null; installed.reload(); available.reload() } }
+    if (fromUrl) UrlDialog({ fromUrl = false }) { url, ref -> fromUrl = false; consent = InstallRequest(url, ref, "url") }
     val wantKind: (String?) -> Boolean = { k -> if (themesOnly) k == "theme" else k != "theme" }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        RemoteStatus(installed)
         Text(stringResource(if (themesOnly) R.string.w_themes_intro else R.string.w_providers_intro), style = MaterialTheme.typography.bodyMedium)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             val tabs = listOf("installed" to R.string.w_providers_tabs_installed, "available" to R.string.w_providers_tabs_available)
@@ -108,6 +109,7 @@ fun ProvidersTab(app: App, themesOnly: Boolean) {
                 val sources = listOf("verified" to R.string.w_providers_source_verified, "community" to R.string.w_providers_source_community)
                 sources.forEachIndexed { i, (v, l) -> SegmentedButton(source == v, { source = v }, SegmentedButtonDefaults.itemShape(i, sources.size)) { Text(stringResource(l)) } }
             }
+            RemoteStatus(available)
             if (source == "community") Text(stringResource(R.string.w_providers_community_warning), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             available.data.str("error")?.let { Text(stringResource(R.string.w_providers_registryError, it), color = MaterialTheme.colorScheme.error) }
             val items = available.data.arr("items").filter { wantKind(it.str("kind")) }
@@ -122,7 +124,7 @@ fun ProvidersTab(app: App, themesOnly: Boolean) {
                         item.str("similar_to")?.let { Text(stringResource(R.string.w_providers_similarTo, it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                         WriteGuard(app) { enabled ->
                             if (item.bool("installed") == true) Text(stringResource(R.string.w_providers_installed))
-                            else OutlinedButton({ consent = item.str("repository").orEmpty() to (item.str("version") ?: item.str("commit")) }, enabled = enabled) {
+                            else OutlinedButton({ installFromRegistry(item)?.let { consent = it } }, enabled = enabled) {
                                 Text(stringResource(R.string.w_providers_details))
                             }
                         }
@@ -134,7 +136,7 @@ fun ProvidersTab(app: App, themesOnly: Boolean) {
 }
 
 @Composable
-private fun InstalledCard(app: App, item: JsonElement, writer: Writer, onUpdate: (Pair<String, String?>) -> Unit) {
+private fun InstalledCard(app: App, item: JsonElement, writer: Writer, onUpdate: (InstallRequest) -> Unit) {
     val kind = item.str("kind").orEmpty()
     val id = item.str("id").orEmpty()
     var removing by remember { mutableStateOf(false) }
@@ -170,7 +172,7 @@ private fun InstalledCard(app: App, item: JsonElement, writer: Writer, onUpdate:
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         item.obj("update")?.let { u ->
-                            OutlinedButton({ onUpdate(item.str("repository").orEmpty() to (u.str("version") ?: u.str("commit"))) }, enabled = enabled) {
+                            OutlinedButton({ installUpdate(item)?.let(onUpdate) }, enabled = enabled) {
                                 Text(stringResource(R.string.w_providers_updateAnyway))
                             }
                         }
@@ -332,4 +334,22 @@ private fun ThemesList(app: App) {
         }
     }
     Text(stringResource(R.string.theme_hint), style = MaterialTheme.typography.bodySmall)
+}
+
+/** What the install endpoint gets, as the web sends it: the source is the tier, the ref a commit. */
+data class InstallRequest(val url: String, val ref: String?, val source: String)
+
+/** An item from the registry or community list. */
+fun installFromRegistry(item: JsonElement): InstallRequest? {
+    val repo = item.str("repository") ?: return null
+    val tier = item.str("tier")
+    return InstallRequest(repo, item.str("commit"), if (tier == "verified" || tier == "community") tier else "url")
+}
+
+/** The waiting update of an installed item (web: ref = update.commit, source = its tier). */
+fun installUpdate(item: JsonElement): InstallRequest? {
+    val repo = item.str("repository") ?: return null
+    val update = item.obj("update") ?: return null
+    val tier = item.str("tier")
+    return InstallRequest(repo, update.str("commit"), if (tier == "verified" || tier == "community") tier else "url")
 }

@@ -1,6 +1,5 @@
 package app.openparcels
 
-import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -56,6 +54,7 @@ fun ConnectionsTab(app: App) {
         writer.run { app.api.write("POST", "api/v1/connections", body.toString()) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        RemoteStatus(connections)
         WriteGuard(app) { enabled -> Button({ adding = true }, enabled = enabled) { Text(stringResource(R.string.w_connections_add)) } }
         val list = connections.data.list()
         if (list.isEmpty()) Text(stringResource(R.string.w_connections_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -156,7 +155,7 @@ private fun ConnectionCard(app: App, c: JsonElement, carriers: JsonElement?, inb
                 R.string.w_connections_lastSuccess to c.str("last_ok_at"),
                 R.string.w_connections_nextRun to c.str("next_run_at"),
             ).forEach { (l, at) -> formatDateTime(at, zone, locale)?.let { Text("${stringResource(l)}: $it", style = MaterialTheme.typography.bodySmall) } }
-            JobsList(app, id)
+            JobsList(app, id, entry)
             WriteGuard(app) { enabled ->
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton({ writer.run { app.api.write("POST", "api/v1/connections/$id/sync") } }, enabled = enabled && state != "disabled") {
@@ -233,7 +232,11 @@ private fun AddConnectionDialog(carriers: JsonElement?, inbox: JsonElement?, onD
                     Text(stringResource(R.string.w_connections_pickerOther), style = MaterialTheme.typography.labelLarge)
                     Text(
                         stringResource(R.string.w_connections_inboxOption),
-                        modifier = Modifier.fillMaxWidth().clickable { provider = "imap"; kind = "mail"; name = "" }.padding(vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            provider = "imap"; kind = "mail"; name = ""
+                            values.clear(); values.putAll(initialValues(fieldsOf(inbox.obj("config_schema")), null))
+                            secrets.clear(); secrets.putAll(initialValues(fieldsOf(inbox.obj("secret_schema")), null))
+                        }.padding(vertical = 8.dp),
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Text(stringResource(R.string.w_connections_pickerProviders), style = MaterialTheme.typography.labelLarge)
@@ -246,6 +249,7 @@ private fun AddConnectionDialog(carriers: JsonElement?, inbox: JsonElement?, onD
                                 kind = c.arr("connection_kinds").firstOrNull()?.let { (it as? JsonPrimitive)?.content }
                                 name = c.str("name").orEmpty()
                                 values.clear(); values.putAll(initialValues(fieldsOf(c.obj("config_schema")), null))
+                                secrets.clear(); secrets.putAll(initialValues(fieldsOf(c.obj("secret_schema")), null))
                             }.padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -292,7 +296,7 @@ private fun AddConnectionDialog(carriers: JsonElement?, inbox: JsonElement?, onD
 
 /** Jobs of one connection: state, progress, reason; cancel, resume, start over. */
 @Composable
-private fun JobsList(app: App, connectionId: String) {
+private fun JobsList(app: App, connectionId: String, entry: JsonElement?) {
     val jobs = rememberRemote(app, "jobs:$connectionId", "api/v1/jobs", mapOf("connection_id" to connectionId))
     val writer = rememberWriter(jobs.reload)
     val recent = jobs.data.list().take(3)
@@ -300,7 +304,9 @@ private fun JobsList(app: App, connectionId: String) {
         val jid = j.str("id") ?: return@forEach
         val state = j.str("state")
         Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-            Text("${j.str("action").orEmpty()} · ${jobStateLabel(state)}", style = MaterialTheme.typography.bodySmall)
+            val action = j.str("action").orEmpty()
+            val actionName = entry.arr("actions").firstOrNull { it.str("id") == action }?.str("label") ?: readableId(action)
+            Text("$actionName · ${jobStateLabel(state)}", style = MaterialTheme.typography.bodySmall)
             val done = j.obj("progress").num("done")
             val total = j.obj("progress").num("total")
             if (state == "running" && done != null && total != null && total > 0) LinearProgressIndicator({ (done / total).toFloat() }, Modifier.fillMaxWidth())
@@ -377,7 +383,7 @@ private fun ActionsDialog(app: App, id: String, label: String, onDone: () -> Uni
                         val input = formJson(fieldsOf(a.obj("input_schema")), values)
                         writer.run {
                             val answer = app.api.write("POST", "api/v1/connections/$id/actions/$actionId", buildJsonObject { put("input", input) }.toString())
-                            answer.str("url")?.takeIf { it.startsWith("http") }?.let { context.startActivity(Intent(Intent.ACTION_VIEW, it.toUri())) }
+                            openUrl(context, answer.str("url"))
                         }
                     },
                     enabled = a.bool("destructive") != true || confirm == label,

@@ -1,7 +1,6 @@
 package app.openparcels
 
 import android.content.ClipData
-import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,7 +43,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -97,6 +95,7 @@ private fun HomeSection(app: App) {
     var postcode by remember(home) { mutableStateOf(home.str("postcode").orEmpty()) }
     var country by remember(home) { mutableStateOf(home.str("country").orEmpty()) }
     Section(stringResource(R.string.w_settings_home_title)) {
+        RemoteStatus(settings)
         Text(stringResource(R.string.w_settings_home_intro), style = MaterialTheme.typography.bodySmall)
         Text(
             if (home == null) stringResource(R.string.w_settings_home_notSet)
@@ -156,6 +155,7 @@ private fun LabelSection(app: App) {
     val writer = rememberWriter { settings.reload(); app.repo.syncAllLater() }
     val current = settings.data.str("parcel_label") ?: "tracking_number"
     Section(stringResource(R.string.w_settings_label_title)) {
+        RemoteStatus(settings)
         Text(stringResource(R.string.w_settings_label_intro), style = MaterialTheme.typography.bodySmall)
         WriteGuard(app) { enabled ->
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -194,6 +194,7 @@ private fun SecuritySection(app: App) {
     }
     val reader = config.data.list().firstOrNull { it.str("key") == "OPENPARCELS_PASSWORD" }
     Section(stringResource(R.string.w_settings_security_title)) {
+        RemoteStatus(config)
         Text(stringResource(R.string.w_settings_security_adminTitle), style = MaterialTheme.typography.titleSmall)
         Text(stringResource(R.string.w_settings_security_adminIntro) + stringResource(R.string.w_settings_security_adminSignsOut), style = MaterialTheme.typography.bodySmall)
         WriteGuard(app) { enabled ->
@@ -251,8 +252,9 @@ private fun ServerSettingsSection(app: App) {
     val writer = rememberWriter { config.reload() }
     val drafts = remember { mutableStateMapOf<String, String>() }
     Section(stringResource(R.string.w_settings_serverSettings)) {
+        RemoteStatus(config)
         config.data.list().groupBy { it.str("group").orEmpty() }.forEach { (group, entries) ->
-            Text(readableId(group), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+            Text(settingGroupLabel(group), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
             entries.forEach { e ->
                 val key = e.str("key") ?: return@forEach
                 if (key == "OPENPARCELS_PASSWORD") return@forEach
@@ -303,8 +305,8 @@ private fun ServerSettingsSection(app: App) {
     }
 }
 
-private fun bytes(n: Int?): String {
-    val v = (n ?: 0).toDouble()
+fun bytes(n: Long?): String {
+    val v = (n ?: 0L).toDouble()
     return when {
         v >= 1e9 -> String.format(Locale.getDefault(), "%.1f GB", v / 1e9)
         v >= 1e6 -> String.format(Locale.getDefault(), "%.1f MB", v / 1e6)
@@ -328,18 +330,19 @@ private fun DataSection(app: App) {
     }
     val d = data.data
     Section(stringResource(R.string.w_settings_data_title)) {
+        RemoteStatus(data)
         Text(stringResource(R.string.w_settings_data_intro), style = MaterialTheme.typography.bodySmall)
         listOf(
-            R.string.w_settings_data_database to bytes(d.int("database_bytes")),
+            R.string.w_settings_data_database to bytes(d.long("database_bytes")),
             R.string.w_settings_data_parcels to (d.int("parcels") ?: 0).toString(),
             R.string.w_settings_data_archivedParcels to (d.int("archived_parcels") ?: 0).toString(),
             R.string.w_settings_data_orders to (d.int("orders") ?: 0).toString(),
             R.string.w_settings_data_events to (d.int("scans") ?: 0).toString(),
             R.string.w_settings_data_rawPayloads to (d.int("raw_payloads") ?: 0).toString(),
             R.string.w_settings_data_eventLog to (d.int("events") ?: 0).toString(),
-            R.string.w_settings_data_caches_images to bytes(d.obj("cache_bytes").int("images")),
-            R.string.w_settings_data_caches_tiles to bytes(d.obj("cache_bytes").int("tiles")),
-            R.string.w_settings_data_caches_collages to bytes(d.obj("cache_bytes").int("collages")),
+            R.string.w_settings_data_caches_images to bytes(d.obj("cache_bytes").long("images")),
+            R.string.w_settings_data_caches_tiles to bytes(d.obj("cache_bytes").long("tiles")),
+            R.string.w_settings_data_caches_collages to bytes(d.obj("cache_bytes").long("collages")),
         ).forEach { (l, v) -> Row { Text(stringResource(l), Modifier.weight(1f)); Text(v) } }
         WriteGuard(app) { enabled ->
             val archivedEvents = stringResource(R.string.w_settings_data_confirmArchivedEvents)
@@ -362,7 +365,7 @@ private fun DataSection(app: App) {
                 val older = stringResource(R.string.w_settings_data_confirmOlder)
                 TextButton({
                     val day = parseDay(olderThan.trim(), ZoneId.systemDefault()) ?: return@TextButton
-                    confirm = older to """{"what":"older_than","before":"${day.atStartOfDay(ZoneId.systemDefault()).toInstant()}"}"""
+                    confirm = older to """{"what":"older_than","before":"$day"}"""
                 }, enabled = enabled) { Text(stringResource(R.string.w_settings_data_deleteOlder)) }
             }
             Text(stringResource(R.string.w_settings_data_confirmEverything), style = MaterialTheme.typography.bodySmall)
@@ -384,6 +387,7 @@ private fun BackupsSection(app: App) {
     val zone = ZoneId.systemDefault()
     val locale = Locale.getDefault()
     Section(stringResource(R.string.w_settings_backups_title)) {
+        RemoteStatus(backups)
         if ((b.int("interval_hours") ?: 0) == 0) Text(stringResource(R.string.w_settings_backups_off))
         b.str("directory")?.let { Text(stringResource(R.string.w_settings_backups_keptIn, (b.int("keep") ?: 0).toString()) + " $it" + stringResource(R.string.w_settings_backups_keyNote), style = MaterialTheme.typography.bodySmall) }
         val last = b.obj("last")
@@ -392,7 +396,7 @@ private fun BackupsSection(app: App) {
             stringResource(if (last.bool("ok") == true) R.string.w_settings_backups_lastOk else R.string.w_settings_backups_lastFailed) +
                 " · " + formatDateTime(last.str("at"), zone, locale).orEmpty(),
         )
-        b.arr("files").take(5).forEach { f -> Text("${f.str("name")} · ${bytes(f.int("bytes"))}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
+        b.arr("files").take(5).forEach { f -> Text("${f.str("name")} · ${bytes(f.long("bytes"))}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
         WriteGuard(app) { enabled ->
             OutlinedButton({ writer.run { app.api.write("POST", "api/v1/data/backups") } }, enabled = enabled) { Text(stringResource(R.string.w_settings_backups_backUpNow)) }
         }
@@ -409,6 +413,7 @@ private fun TailscaleSection(app: App) {
     val s = t.obj("settings")
     val routes = remember(s) { mutableStateListOf<String>() }
     Section(stringResource(R.string.w_settings_tailscale_title)) {
+        RemoteStatus(ts)
         Text(stringResource(R.string.w_settings_tailscale_intro), style = MaterialTheme.typography.bodySmall)
         if (t.bool("available") == false) {
             Text(stringResource(R.string.w_settings_tailscale_notSetUp), style = MaterialTheme.typography.bodySmall)
@@ -417,7 +422,7 @@ private fun TailscaleSection(app: App) {
         t.str("error")?.let { Text(stringResource(R.string.w_settings_tailscale_unreachable, it), color = MaterialTheme.colorScheme.error) }
         val status = t.obj("status")
         listOf(
-            R.string.w_settings_tailscale_status to status.str("backend_state"),
+            R.string.w_settings_tailscale_status to status.str("backend_state")?.let { tailscaleState(it) },
             R.string.w_settings_tailscale_tailnet to status.str("tailnet"),
             R.string.w_settings_tailscale_name to (status.str("dns_name") ?: status.str("hostname")),
             R.string.w_settings_tailscale_addresses to status.arr("ips").mapNotNull { (it as? JsonPrimitive)?.content }.joinToString(", ").ifEmpty { null },
@@ -472,11 +477,11 @@ private fun TailscaleSection(app: App) {
                     authKey = ""
                     writer.run {
                         val r = app.api.write("POST", "api/v1/tailscale/sign-in", buildJsonObject { put("auth_key", if (key.isEmpty()) JsonNull else JsonPrimitive(key)) }.toString())
-                        r.obj("status").str("auth_url")?.let { context.startActivity(Intent(Intent.ACTION_VIEW, it.toUri())) }
+                        openUrl(context, r.str("login_url"))
                     }
                 }, enabled = enabled) { Text(stringResource(if (authKey.isBlank()) R.string.w_settings_tailscale_getLink else R.string.w_settings_tailscale_signInWithKey)) }
                 status.str("auth_url")?.let { url ->
-                    OutlinedButton({ context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }) { Text(stringResource(R.string.w_settings_tailscale_openLink)) }
+                    OutlinedButton({ openUrl(context, url) }) { Text(stringResource(R.string.w_settings_tailscale_openLink)) }
                 }
                 OutlinedButton({ writer.run { app.api.write("POST", "api/v1/tailscale/sign-out") } }, enabled = enabled) { Text(stringResource(R.string.w_settings_tailscale_signOut)) }
                 OutlinedButton({ writer.run { app.api.write("DELETE", "api/v1/tailscale/settings") } }, enabled = enabled) { Text(stringResource(R.string.w_settings_tailscale_reset)) }
@@ -522,6 +527,7 @@ private fun StatusSection(app: App) {
         )
     }
     Section(stringResource(R.string.w_admin_status_service)) {
+        RemoteStatus(status)
         StatusChip(parcelLook(checkColour(s.str("status"))), labelText = checkState(s.str("status")))
         Text(stringResource(R.string.w_admin_status_version, s.str("version").orEmpty(), s.str("commit").orEmpty().take(7), formatDateTime(s.str("started_at"), zone, locale).orEmpty()), style = MaterialTheme.typography.bodySmall)
         s.obj("database").str("error")?.let { Text(databaseError(it), color = MaterialTheme.colorScheme.error) }
@@ -577,7 +583,15 @@ private fun StatusSection(app: App) {
         s.arr("consumers").forEach { c ->
             Text("${c.str("label")}: ${c.int("pending") ?: 0} / ${c.int("failed") ?: 0}${c.str("last_error")?.let { " · $it" } ?: ""}", style = MaterialTheme.typography.bodySmall)
         }
-        s.obj("official_set")?.let { o -> Text("${stringResource(R.string.w_admin_status_checks_official_set)}: ${o.str("state")} ${o.str("version").orEmpty()}", style = MaterialTheme.typography.bodySmall) }
+        s.obj("official_set")?.let { o ->
+            val text = when (o.str("state")) {
+                "ready" -> stringResource(R.string.w_admin_status_officialSet, o.str("version").orEmpty())
+                "installing", "checking" -> stringResource(R.string.w_providers_officialSetInstalling)
+                "unreachable" -> stringResource(R.string.w_providers_officialSetUnreachable)
+                else -> null
+            }
+            if (text != null) Text("${stringResource(R.string.w_admin_status_checks_official_set)}: $text", style = MaterialTheme.typography.bodySmall)
+        }
     }
     Section(stringResource(R.string.w_admin_status_diagnostics)) {
         Text(stringResource(R.string.w_admin_status_redacted), style = MaterialTheme.typography.bodySmall)
@@ -641,11 +655,12 @@ private fun TokensSection(app: App) {
                     Text(token, fontFamily = FontFamily.Monospace)
                 }
             },
-            confirmButton = { TextButton({ scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("token", token))) } }) { Text(stringResource(R.string.w_admin_tokens_copy)) } },
+            confirmButton = { TextButton({ scope.launch { clipboard.setClipEntry(ClipEntry(sensitiveClip("token", token))) } }) { Text(stringResource(R.string.w_admin_tokens_copy)) } },
             dismissButton = { TextButton({ created = null }) { Text(stringResource(R.string.w_admin_tokens_done)) } },
         )
     }
     Section(stringResource(R.string.w_admin_tokens_title)) {
+        RemoteStatus(tokens)
         WriteGuard(app) { enabled ->
             Text(stringResource(R.string.w_admin_tokens_newToken), style = MaterialTheme.typography.titleSmall)
             OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.w_admin_tokens_name)) }, placeholder = { Text(stringResource(R.string.w_admin_tokens_nameHint)) },
@@ -674,7 +689,7 @@ private fun TokensSection(app: App) {
                 Column(Modifier.weight(1f)) {
                     Text(t.str("name").orEmpty())
                     Text(
-                        t.arr("scopes").joinToString(", ") { (it as? JsonPrimitive)?.content.orEmpty() } + " · " +
+                        t.arr("scopes").mapNotNull { (it as? JsonPrimitive)?.content }.map { scopeLabel(it) }.joinToString(", ") + " · " +
                             "${stringResource(R.string.w_admin_tokens_created)} ${formatDate(t.str("created_at"), zone, locale).orEmpty()} · " +
                             "${stringResource(R.string.w_admin_tokens_lastUsed)} ${formatDateTime(t.str("last_used_at"), zone, locale) ?: "—"}",
                         style = MaterialTheme.typography.bodySmall,
@@ -710,4 +725,40 @@ private fun TokensSection(app: App) {
             }
         }
     }
+}
+
+/** A clip Android keeps out of its clipboard preview (API tokens). */
+fun sensitiveClip(label: String, text: String): ClipData = ClipData.newPlainText(label, text).apply {
+    description.extras = android.os.PersistableBundle().apply {
+        putBoolean(if (android.os.Build.VERSION.SDK_INT >= 33) android.content.ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", true)
+    }
+}
+
+@Composable
+private fun scopeLabel(scope: String): String = when (scope) {
+    "read" -> stringResource(R.string.w_admin_tokens_scopeNames_read)
+    "write" -> stringResource(R.string.w_admin_tokens_scopeNames_write)
+    "admin" -> stringResource(R.string.w_admin_tokens_scopeNames_admin)
+    else -> readableId(scope)
+}
+
+@Composable
+private fun settingGroupLabel(group: String): String = when (group) {
+    "storage" -> stringResource(R.string.w_serverSettings_groups_storage)
+    "server" -> stringResource(R.string.w_serverSettings_groups_server)
+    "security" -> stringResource(R.string.w_serverSettings_groups_security)
+    "tracking" -> stringResource(R.string.w_serverSettings_groups_tracking)
+    "retention" -> stringResource(R.string.w_serverSettings_groups_retention)
+    "backups" -> stringResource(R.string.w_serverSettings_groups_backups)
+    "map" -> stringResource(R.string.w_serverSettings_groups_map)
+    else -> readableId(group)
+}
+
+@Composable
+private fun tailscaleState(state: String): String = when (state) {
+    "Running" -> stringResource(R.string.w_settings_tailscale_stateRunning)
+    "Stopped" -> stringResource(R.string.w_settings_tailscale_stateStopped)
+    "NeedsLogin" -> stringResource(R.string.w_settings_tailscale_stateNeedsLogin)
+    "NeedsMachineAuth" -> stringResource(R.string.w_settings_tailscale_stateNeedsMachineAuth)
+    else -> stringResource(R.string.w_settings_tailscale_stateStarting)
 }

@@ -86,6 +86,7 @@ fun ConsumersTab(app: App) {
     val retryText = stringResource(R.string.w_consumers_testRetry, "%s")
     val failedText = stringResource(R.string.w_consumers_testFailed, "%s")
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        RemoteStatus(consumers)
         Text(stringResource(R.string.w_consumers_intro), style = MaterialTheme.typography.bodyMedium)
         WriteGuard(app) { enabled -> Button({ adding = true }, enabled = enabled) { Text(stringResource(R.string.w_consumers_add)) } }
         if (consumers.data.list().isEmpty()) Text(stringResource(R.string.w_consumers_empty), color = MaterialTheme.colorScheme.onSurfaceVariant)
