@@ -42,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -50,16 +51,17 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.IOException
 
-/** What went wrong at sign-in, as a string resource and its argument. */
-fun signInError(e: IOException): Pair<Int, String?> = when {
-    e is HttpException && e.code == "wrong_password" -> R.string.error_password to null
-    e is HttpException && e.status == 429 -> R.string.error_too_many to null
-    e is HttpException -> R.string.error_other to "${e.status} ${e.code}".trim()
-    else -> R.string.error_unreachable to null
+/** What went wrong at sign-in: one of the app's texts, or a server error code with its message. */
+data class SignInError(val res: Int?, val code: String? = null, val message: String? = null)
+
+fun signInError(e: IOException): SignInError = when {
+    e is HttpException && e.code == "wrong_password" -> SignInError(R.string.error_password)
+    e is HttpException && e.status == 429 -> SignInError(R.string.error_too_many)
+    e is HttpException -> SignInError(null, e.code, e.serverMessage)
+    else -> SignInError(R.string.error_unreachable)
 }
 
 @Composable
@@ -70,13 +72,15 @@ fun SignInScreen(app: App) {
     var showPassword by remember { mutableStateOf(false) }
     var reader by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<Pair<Int, String?>?>(null) }
+    var error by remember { mutableStateOf<SignInError?>(null) }
     val scope = rememberCoroutineScope()
     var openForReading by remember { mutableStateOf(false) }
-    LaunchedEffect(server) {
-        openForReading = false
+    // Asked once the address is complete ("Next" or leaving the field), never per keystroke.
+    var probe by remember { mutableStateOf(0) }
+    LaunchedEffect(server) { openForReading = false }
+    LaunchedEffect(probe) {
+        if (probe == 0) return@LaunchedEffect
         val url = normalizeServer(server) ?: return@LaunchedEffect
-        delay(600)
         openForReading = try {
             Api.Logins.session(app.api.http, url).openForReading
         } catch (_: IOException) {
@@ -87,7 +91,7 @@ fun SignInScreen(app: App) {
     fun submit() {
         val url = normalizeServer(server)
         if (url == null) {
-            error = R.string.error_server to null
+            error = SignInError(R.string.error_server)
             return
         }
         busy = true
@@ -118,14 +122,25 @@ fun SignInScreen(app: App) {
             Icon(Icons.Filled.ShoppingCart, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(72.dp))
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
             Text(stringResource(R.string.sign_in_title), style = MaterialTheme.typography.bodyLarge)
+            var hadFocus by remember { mutableStateOf(false) }
             OutlinedTextField(
                 server, { server = it },
                 label = { Text(stringResource(R.string.server_url)) },
                 placeholder = { Text(stringResource(R.string.server_hint)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth(),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onNext = {
+                    probe++
+                    defaultKeyboardAction(ImeAction.Next)
+                }),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { f ->
+                    if (hadFocus && !f.isFocused) probe++
+                    hadFocus = f.isFocused
+                },
             )
+            if (normalizeServer(server)?.scheme == "http") {
+                Text(stringResource(R.string.http_warning), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
             OutlinedTextField(
                 password, { password = it },
                 label = { Text(stringResource(R.string.password)) },
@@ -154,9 +169,9 @@ fun SignInScreen(app: App) {
                 Text(stringResource(message), color = MaterialTheme.colorScheme.error)
             }
             AnimatedVisibility(error != null) {
-                val (res, arg) = error ?: (R.string.error_unreachable to null)
+                val e = error ?: SignInError(R.string.error_unreachable)
                 Text(
-                    if (arg == null) stringResource(res) else stringResource(res, arg),
+                    if (e.res != null) stringResource(e.res) else errorText(e.code.orEmpty(), e.message),
                     color = MaterialTheme.colorScheme.error,
                 )
             }

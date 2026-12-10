@@ -1,7 +1,6 @@
 package app.openparcels
 
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -37,7 +36,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.net.toUri
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -59,7 +57,7 @@ fun SignInDialog(app: App, id: String, label: String, inbox: Boolean, entry: Jso
     var step by remember { mutableStateOf<JsonElement?>(null) }
     var attempt by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var done by remember { mutableStateOf(false) }
     val secrets = remember { mutableStateMapOf<String, String>() }
     val scope = rememberCoroutineScope()
@@ -81,9 +79,9 @@ fun SignInDialog(app: App, id: String, label: String, inbox: Boolean, entry: Jso
             try {
                 block()?.let { handle(it) }
             } catch (e: HttpException) {
-                error = e.code.ifEmpty { "HTTP ${e.status}" }
-            } catch (e: IOException) {
-                error = e.message
+                error = e.code to e.serverMessage
+            } catch (_: IOException) {
+                error = "offline" to null
             } finally {
                 busy = false
             }
@@ -131,7 +129,7 @@ fun SignInDialog(app: App, id: String, label: String, inbox: Boolean, entry: Jso
                     else -> SchemaForm(fieldsOf(secretSchema), secrets)
                 }
                 if (busy) CircularProgressIndicator()
-                error?.let { Text(errorText(it), color = MaterialTheme.colorScheme.error) }
+                error?.let { (code, message) -> Text(errorText(code, message), color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
@@ -215,9 +213,17 @@ private fun OpenUrlStep(step: JsonElement, busy: Boolean, onAnswer: (Map<String,
     var pasted by remember(step) { mutableStateOf("") }
     var sent by remember(step) { mutableStateOf(false) }
     Text(stringResource(R.string.w_connections_signInWithCode))
+    var view by remember { mutableStateOf<WebView?>(null) }
+    // The carrier page's session must not outlive the dialog.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            view?.apply { stopLoading(); destroy() }
+            android.webkit.CookieManager.getInstance().removeAllCookies(null)
+        }
+    }
     AndroidView(
         factory = { ctx ->
-            WebView(ctx).apply {
+            WebView(ctx).also { view = it }.apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 webViewClient = object : WebViewClient() {
@@ -236,7 +242,7 @@ private fun OpenUrlStep(step: JsonElement, busy: Boolean, onAnswer: (Map<String,
         },
         modifier = Modifier.fillMaxWidth().height(420.dp),
     )
-    TextButton({ context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }) { Text(stringResource(R.string.w_connections_openSignInPage)) }
+    TextButton({ openUrl(context, url) }) { Text(stringResource(R.string.w_connections_openSignInPage)) }
     Text(stringResource(R.string.w_connections_pasteBelow), style = MaterialTheme.typography.bodySmall)
     OutlinedTextField(pasted, { pasted = it }, label = { Text(stringResource(R.string.w_connections_finalAddress)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
     FilledTonalButton({ onAnswer(mapOf("pasted" to pasted.trim())) }, enabled = !busy && pasted.isNotBlank()) { Text(stringResource(R.string.w_connections_continue)) }

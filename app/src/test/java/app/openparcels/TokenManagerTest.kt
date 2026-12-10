@@ -23,8 +23,8 @@ class TokenManagerTest {
         Credentials("https://p.example", "admin", access, expires.toString(), refresh, "login-1")
 
     private fun issued(n: Int, expires: Instant) = IssuedTokens(
-        "access-$n", expires.toString(), "refresh-$n", expires.plusSeconds(86_400).toString(),
-        LoginInfo("login-1", "Android", "admin", expires.toString()),
+        "access-$n", expires.toString(), "refresh-$n",
+        LoginInfo("login-1", "Android", "admin"),
     )
 
     @Test

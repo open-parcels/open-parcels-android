@@ -12,14 +12,13 @@ val ApiJson = Json {
 }
 
 @Serializable
-data class LoginInfo(val id: String, val name: String, val role: String, @SerialName("expires_at") val expiresAt: String)
+data class LoginInfo(val id: String, val name: String, val role: String)
 
 @Serializable
 data class IssuedTokens(
     @SerialName("access_token") val accessToken: String,
     @SerialName("access_expires_at") val accessExpiresAt: String,
     @SerialName("refresh_token") val refreshToken: String,
-    @SerialName("refresh_expires_at") val refreshExpiresAt: String,
     val login: LoginInfo,
 )
 
@@ -134,7 +133,6 @@ data class Parcel(
     val carrier: String,
     @SerialName("tracking_number") val trackingNumber: String,
     val sender: String? = null,
-    val receiver: String? = null,
     val status: String = "unknown",
     @SerialName("raw_status") val rawStatus: String? = null,
     val delivered: Boolean = false,

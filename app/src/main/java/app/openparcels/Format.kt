@@ -54,9 +54,7 @@ fun formatMoney(amount: Double, currency: String, locale: Locale): String = runC
     }.format(amount)
 }.getOrDefault(String.format(locale, "%.2f %s", amount, currency))
 
-/** The four steps of a parcel's journey and how far it got; -1 for problems and unknown. */
-val JOURNEY = listOf("registered", "in_transit", "out_for_delivery", "delivered")
-
+/** How far a parcel got on its four steps (registered, on its way, out for delivery, delivered); -1 for problems and unknown. */
 fun journeyStep(status: String): Int = when (status) {
     "registered" -> 0
     "in_transit", "returning" -> 1

@@ -20,6 +20,10 @@ import javax.crypto.spec.GCMParameterSpec
 class TokenStore(context: Context) : CredentialStorage {
     private val prefs = context.getSharedPreferences("login", Context.MODE_PRIVATE)
 
+    /** Decrypted once; every request reads the login, the Keystore is not asked each time. */
+    @Volatile private var cached: Credentials? = null
+    @Volatile private var loaded = false
+
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
@@ -39,10 +43,20 @@ class TokenStore(context: Context) : CredentialStorage {
         val plain = ApiJson.encodeToString(Credentials.serializer(), credentials).toByteArray()
         val sealed = cipher.iv + cipher.doFinal(plain)
         prefs.edit(commit = true) { putString(KEY, Base64.encodeToString(sealed, Base64.NO_WRAP)) }
+        cached = credentials
+        loaded = true
     }
 
     @Synchronized
     override fun load(): Credentials? {
+        if (loaded) return cached
+        return readStored().also {
+            cached = it
+            loaded = true
+        }
+    }
+
+    private fun readStored(): Credentials? {
         val stored = prefs.getString(KEY, null) ?: return null
         return try {
             val sealed = Base64.decode(stored, Base64.NO_WRAP)
@@ -62,6 +76,8 @@ class TokenStore(context: Context) : CredentialStorage {
     @Synchronized
     override fun clear() {
         prefs.edit(commit = true) { remove(KEY) }
+        cached = null
+        loaded = true
     }
 
     private companion object {

@@ -37,11 +37,7 @@ class CarrierBook(private val byId: Map<String, CarrierInfo>, private val base: 
     /** The provider's display name; an id no provider knows is written out readably. */
     fun name(id: String): String = find(id)?.name ?: readableId(id)
 
-    fun logoUrl(id: String): String? {
-        val logo = find(id)?.logo ?: return null
-        if ("://" in logo) return logo
-        return base?.let { normalizeServer(it) }?.api(logo.trimStart('/'))?.toString()
-    }
+    fun logoUrl(id: String): String? = resolveServerUrl(base, find(id)?.logo)
 
     companion object {
         val EMPTY = CarrierBook(emptyMap(), null)
@@ -53,6 +49,9 @@ fun readableId(id: String): String = id.split('_', '-', ' ').filter { it.isNotBl
     .joinToString(" ") { w -> w.replaceFirstChar { it.titlecase(Locale.ROOT) } }
 
 val LocalCarriers = compositionLocalOf { CarrierBook.EMPTY }
+
+/** The server's address, to resolve the server-relative picture paths items carry. */
+val LocalServer = compositionLocalOf<String?> { null }
 
 private val BRAND = mapOf(
     "gls" to (Color(0xFF061AB1) to Color(0xFFFFD100)),
