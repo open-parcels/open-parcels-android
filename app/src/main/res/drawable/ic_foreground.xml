@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A parcel box on the 108 dp adaptive-icon canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#F2FFFFFF" android:pathData="M54,28L78,40V68L54,80L30,68V40Z" />
+    <path android:fillColor="#FBBF24" android:pathData="M42,34L66,46V56L60,59V49L36,37Z" />
+    <path android:fillColor="#33000000" android:pathData="M54,52L78,40V68L54,80Z" />
+</vector>

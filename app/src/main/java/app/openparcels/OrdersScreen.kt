@@ -1,0 +1,237 @@
+package app.openparcels
+
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Locale
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun OrdersPane(app: App, twoPane: Boolean, selected: String?, onSelect: (String?) -> Unit, onParcel: (String) -> Unit) {
+    if (twoPane) {
+        Row(Modifier.fillMaxSize()) {
+            OrderList(app, selected, onSelect, null, Modifier.width(400.dp).fillMaxHeight())
+            VerticalDivider()
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                AnimatedContent(selected, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "order") { id ->
+                    if (id == null) EmptyState(Icons.Filled.Search, stringResource(R.string.select_order), "")
+                    else OrderDetail(app, id, null, onParcel, null)
+                }
+            }
+        }
+        return
+    }
+    BackHandler(selected != null) { onSelect(null) }
+    SharedTransitionLayout {
+        AnimatedContent(selected, label = "order") { id ->
+            val scope = SharedScope(this@SharedTransitionLayout, this)
+            if (id == null) OrderList(app, null, onSelect, scope, Modifier.fillMaxSize())
+            else OrderDetail(app, id, { onSelect(null) }, onParcel, scope)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OrderList(app: App, selected: String?, onSelect: (String) -> Unit, shared: SharedScope?, modifier: Modifier) {
+    var view by rememberSaveable { mutableStateOf(OrderView.OPEN) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val rows by remember { app.db.dao().orders().map { list -> list.map { it.order() to it.search } } }
+        .collectAsStateWithLifecycle(null)
+    val lastSync by app.repo.lastSync.collectAsStateWithLifecycle(null)
+    val sync by app.repo.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val q = query.trim().lowercase()
+    val shown = rows?.filter { (o, search) -> o.inView(view) && (q.isEmpty() || q in search) }?.map { it.first }
+
+    Column(modifier) {
+        SearchField(query) { query = it }
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            val views = listOf(OrderView.OPEN to R.string.view_open, OrderView.DELIVERED to R.string.view_delivered,
+                OrderView.ARCHIVED to R.string.view_archived)
+            views.forEachIndexed { i, (v, label) ->
+                SegmentedButton(view == v, { view = v }, SegmentedButtonDefaults.itemShape(i, views.size)) {
+                    Text(stringResource(label), maxLines = 1)
+                }
+            }
+        }
+        PullToRefreshBox(sync == SyncState.Running, { scope.launch { app.repo.syncAll() } }, Modifier.fillMaxSize()) {
+            when {
+                shown == null || (shown.isEmpty() && rows.isNullOrEmpty() && lastSync == null) ->
+                    LazyColumn(Modifier.fillMaxSize()) { items(6) { SkeletonRow() } }
+                shown.isEmpty() -> EmptyState(
+                    Icons.Filled.ShoppingCart,
+                    if (q.isEmpty()) stringResource(R.string.empty_orders) else stringResource(R.string.empty_search, query.trim()),
+                    if (q.isEmpty()) stringResource(R.string.empty_orders_hint) else "",
+                )
+                else -> LazyColumn(Modifier.fillMaxSize()) {
+                    items(shown, key = { it.id }) { o ->
+                        OrderRowView(app, o, o.id == selected, shared, Modifier.animateItem()) { onSelect(o.id) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OrderRowView(app: App, o: Order, selected: Boolean, shared: SharedScope?, modifier: Modifier, onClick: () -> Unit) {
+    val zone = ZoneId.systemDefault()
+    val locale = Locale.getDefault()
+    val bg = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
+    Surface(color = bg, modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Picture(app.api.orderPictureUrl(o.id), Icons.Filled.ShoppingCart, Modifier.size(64.dp).sharedPicture("o" + o.id, shared))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(o.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val meta = listOfNotNull(
+                    o.shop,
+                    formatDate(o.placedAt, zone, locale),
+                    o.total?.let { formatMoney(it.amount, it.currency, locale) },
+                ).joinToString(" · ")
+                Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                StatusChip(orderLook(o.status))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OrderDetail(app: App, id: String, onBack: (() -> Unit)?, onParcel: (String) -> Unit, shared: SharedScope?) {
+    val order by remember(id) { app.db.dao().order(id).map { it?.order() } }.collectAsStateWithLifecycle(null)
+    val context = LocalContext.current
+    val zone = ZoneId.systemDefault()
+    val locale = Locale.getDefault()
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = { Text(order?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            navigationIcon = {
+                if (onBack != null) IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+            },
+        )
+        val o = order
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (o == null) {
+                    item { Shimmer(Modifier.fillMaxWidth().height(140.dp)) }
+                    return@LazyColumn
+                }
+                item(key = "head") {
+                    Card(Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Picture(app.api.orderPictureUrl(o.id), Icons.Filled.ShoppingCart, Modifier.size(96.dp).sharedPicture("o" + o.id, shared))
+                            Spacer(Modifier.width(16.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(o.title, style = MaterialTheme.typography.titleLarge)
+                                StatusChip(orderLook(o.status))
+                                Text("${o.shop} · ${o.orderNumber}", style = MaterialTheme.typography.bodyMedium)
+                                formatDate(o.placedAt, zone, locale)?.let { Text(stringResource(R.string.placed_on, it), style = MaterialTheme.typography.bodySmall) }
+                                o.returnUntil?.let { formatDate(it, zone, locale) }?.let {
+                                    Text(stringResource(R.string.return_until, it), style = MaterialTheme.typography.bodySmall)
+                                }
+                                o.total?.let { t ->
+                                    val money = formatMoney(t.amount, t.currency, locale)
+                                    Text(
+                                        stringResource(R.string.total) + ": " + if (t.partial) stringResource(R.string.total_partial, money) else money,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                                if (o.digital) Text(stringResource(R.string.digital), style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+                o.url?.let { url ->
+                    item(key = "shop") {
+                        FilledTonalButton({ context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }, Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.open_shop))
+                        }
+                    }
+                }
+                item(key = "parcels-h") {
+                    Column {
+                        Text(stringResource(R.string.parcels), style = MaterialTheme.typography.titleMedium)
+                        if (o.parcelCount > 0) Text(stringResource(R.string.parcel_count, o.deliveredCount, o.parcelCount), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (o.parcels.isEmpty()) item(key = "no-parcels") { Text(stringResource(R.string.no_parcels_yet), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                items(o.parcels, key = { "p-" + it.id }) { p ->
+                    Card(Modifier.fillMaxWidth().clickable { onParcel(p.id) }) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(p.displayName.ifBlank { p.trackingNumber }, style = MaterialTheme.typography.titleSmall)
+                            Text("${p.carrier.uppercase(locale)} · ${p.trackingNumber}", style = MaterialTheme.typography.bodySmall)
+                            StatusChip(parcelLook(p.status))
+                            if (!p.delivered) expectedText(expectedOf(p.expectedDays, null, null, LocalDate.now(zone), zone, locale))?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
+                if (o.items.isNotEmpty()) {
+                    item(key = "items-h") { Text(stringResource(R.string.items), style = MaterialTheme.typography.titleMedium) }
+                    items(o.items.size, key = { "i-$it" }) { ItemRow(o.items[it]) }
+                }
+            }
+        }
+    }
+}

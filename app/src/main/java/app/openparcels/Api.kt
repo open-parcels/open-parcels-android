@@ -1,0 +1,131 @@
+package app.openparcels
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** An answer other than 2xx; [code] is the server's error code (e.g. `wrong_password`). */
+class HttpException(val status: Int, val code: String) : IOException("HTTP $status $code")
+
+/** Turns what the user typed into the server's base URL, or null when it is not one. */
+fun normalizeServer(input: String): HttpUrl? {
+    val trimmed = input.trim().trimEnd('/')
+    if (trimmed.isEmpty()) return null
+    val withScheme = if ("://" in trimmed) trimmed else "https://$trimmed"
+    val url = withScheme.toHttpUrlOrNull() ?: return null
+    return url.newBuilder().query(null).fragment(null).build()
+}
+
+private val JSON = "application/json".toMediaType()
+
+class Api(val http: OkHttpClient, private val tokens: TokenManager) {
+
+    /** The login calls need no token. */
+    object Logins {
+        suspend fun create(http: OkHttpClient, server: HttpUrl, password: String, name: String, role: String?): IssuedTokens {
+            val body = buildJsonObject {
+                put("password", password)
+                put("name", name)
+                if (role != null) put("role", role)
+            }.toString()
+            return post(http, server.api("api/v1/logins"), body, IssuedTokens.serializer())
+        }
+
+        suspend fun refresh(http: OkHttpClient, server: String, refreshToken: String): IssuedTokens {
+            val url = (normalizeServer(server) ?: throw LoginEndedException()).api("api/v1/logins/refresh")
+            val body = buildJsonObject { put("refresh_token", refreshToken) }.toString()
+            try {
+                return post(http, url, body, IssuedTokens.serializer())
+            } catch (e: HttpException) {
+                if (e.status == 401) throw LoginEndedException()
+                throw e
+            }
+        }
+
+        suspend fun logout(http: OkHttpClient, server: String, refreshToken: String) {
+            val url = (normalizeServer(server) ?: throw LoginEndedException()).api("api/v1/logins/logout")
+            val body = buildJsonObject { put("refresh_token", refreshToken) }.toString()
+            withContext(Dispatchers.IO) {
+                http.newCall(Request.Builder().url(url).post(body.toRequestBody(JSON)).build()).execute().close()
+            }
+        }
+
+        private suspend fun <T> post(http: OkHttpClient, url: HttpUrl, body: String, ser: KSerializer<T>): T =
+            withContext(Dispatchers.IO) {
+                http.newCall(Request.Builder().url(url).post(body.toRequestBody(JSON)).build()).execute().use { decode(it, ser) }
+            }
+    }
+
+    private fun base(): HttpUrl = normalizeServer(tokens.current()?.server ?: throw LoginEndedException())
+        ?: throw LoginEndedException()
+
+    suspend fun parcels(): List<Parcel> = get(
+        base().newBuilder().addPathSegments("api/v1/parcels")
+            .addQueryParameter("include_archived", "true").addQueryParameter("limit", "1000").build(),
+        ListSerializer(Parcel.serializer()),
+    )
+
+    suspend fun parcel(id: String): Parcel =
+        get(base().newBuilder().addPathSegments("api/v1/parcels").addPathSegment(id).build(), Parcel.serializer())
+
+    suspend fun orders(): List<Order> = get(
+        base().newBuilder().addPathSegments("api/v1/orders")
+            .addQueryParameter("view", "all").addQueryParameter("limit", "500").build(),
+        ListSerializer(Order.serializer()),
+    )
+
+    fun parcelPictureUrl(id: String): String? =
+        tokens.current()?.server?.let { normalizeServer(it) }?.newBuilder()
+            ?.addPathSegments("api/v1/parcels")?.addPathSegment(id)?.addPathSegment("picture")?.build()?.toString()
+
+    fun orderPictureUrl(id: String): String? =
+        tokens.current()?.server?.let { normalizeServer(it) }?.newBuilder()
+            ?.addPathSegments("api/v1/orders")?.addPathSegment(id)?.addPathSegment("picture")?.build()?.toString()
+
+    private suspend fun <T> get(url: HttpUrl, ser: KSerializer<T>): T = withContext(Dispatchers.IO) {
+        val token = tokens.accessToken() ?: throw LoginEndedException()
+        val first = http.newCall(authed(url, token)).execute()
+        if (first.code != 401) return@withContext first.use { decode(it, ser) }
+        first.close()
+        val retry = tokens.afterRejected(token) ?: throw LoginEndedException()
+        http.newCall(authed(url, retry)).execute().use { decode(it, ser) }
+    }
+
+    private fun authed(url: HttpUrl, token: String) =
+        Request.Builder().url(url).header("Authorization", "Bearer $token").build()
+
+    companion object {
+        fun client(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
+}
+
+private fun <T> decode(response: Response, ser: KSerializer<T>): T {
+    val text = response.body?.string().orEmpty()
+    if (!response.isSuccessful) {
+        val code = runCatching { ApiJson.decodeFromString(ApiError.serializer(), text).error }.getOrDefault("")
+        throw HttpException(response.code, code)
+    }
+    return try {
+        ApiJson.decodeFromString(ser, text)
+    } catch (e: kotlinx.serialization.SerializationException) {
+        throw IOException("unexpected answer", e)
+    }
+}
+
+/** [path] below the server's base, keeping a base path such as `/parcels`. */
+fun HttpUrl.api(path: String): HttpUrl = newBuilder().addPathSegments(path).build()

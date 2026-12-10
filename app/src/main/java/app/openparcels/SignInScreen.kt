@@ -1,0 +1,156 @@
+package app.openparcels
+
+import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import java.io.IOException
+
+/** What went wrong at sign-in, as a string resource and its argument. */
+fun signInError(e: IOException): Pair<Int, String?> = when {
+    e is HttpException && e.code == "wrong_password" -> R.string.error_password to null
+    e is HttpException && e.status == 429 -> R.string.error_too_many to null
+    e is HttpException -> R.string.error_other to "${e.status} ${e.code}".trim()
+    else -> R.string.error_unreachable to null
+}
+
+@Composable
+fun SignInScreen(app: App) {
+    val context = LocalContext.current
+    var server by rememberSaveable { mutableStateOf(App.prefs(context).getString(App.KEY_SERVER, null) ?: "") }
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var reader by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<Pair<Int, String?>?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun submit() {
+        val url = normalizeServer(server)
+        if (url == null) {
+            error = R.string.error_server to null
+            return
+        }
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                val issued = Api.Logins.create(app.api.http, url, password, "Android · ${Build.MODEL}", if (reader) "reader" else null)
+                password = ""
+                app.onSignedIn(issued.toCredentials(url.toString()))
+            } catch (e: IOException) {
+                error = signInError(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    Box(
+        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding().verticalScroll(rememberScrollState()),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
+            Modifier.widthIn(max = 480.dp).fillMaxWidth().padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(24.dp))
+            Icon(Icons.Filled.ShoppingCart, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(72.dp))
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+            Text(stringResource(R.string.sign_in_title), style = MaterialTheme.typography.bodyLarge)
+            OutlinedTextField(
+                server, { server = it },
+                label = { Text(stringResource(R.string.server_url)) },
+                placeholder = { Text(stringResource(R.string.server_hint)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                password, { password = it },
+                label = { Text(stringResource(R.string.password)) },
+                leadingIcon = { Icon(Icons.Filled.Lock, null) },
+                trailingIcon = {
+                    TextButton({ showPassword = !showPassword }) {
+                        Text(stringResource(if (showPassword) R.string.hide_password else R.string.show_password))
+                    }
+                },
+                singleLine = true,
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { if (!busy) submit() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.reader_only), style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.reader_only_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(reader, { reader = it })
+            }
+            val ended by app.loginEnded.collectAsStateWithLifecycle()
+            if (ended && error == null) Text(stringResource(R.string.login_ended), color = MaterialTheme.colorScheme.error)
+            AnimatedVisibility(error != null) {
+                val (res, arg) = error ?: (R.string.error_unreachable to null)
+                Text(
+                    if (arg == null) stringResource(res) else stringResource(res, arg),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Button({ submit() }, enabled = !busy && server.isNotBlank() && password.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Text("  " + stringResource(R.string.signing_in))
+                } else {
+                    Text(stringResource(R.string.sign_in))
+                }
+            }
+        }
+    }
+}
