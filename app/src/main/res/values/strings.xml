@@ -122,4 +122,10 @@
     <string name="cal_subscribe">Subscribe in a calendar app</string>
     <string name="cal_feed_failed">The feed could not be created or opened.</string>
     <string name="tab_more">More</string>
+    <string name="close">Close</string>
+    <string name="write_failed">The server refused this</string>
+    <string name="needs_connection">Needs a connection to the server; available again once online.</string>
+    <string name="clear_counts">Parcels: %2$d, orders: %3$d, also reported elsewhere: %4$d (“%1$s”).</string>
+    <string name="theme_hint">The chosen theme gives this app its accent colours; layout stays Material 3.</string>
+    <string name="theme_system">System colours (Material You)</string>
 </resources>

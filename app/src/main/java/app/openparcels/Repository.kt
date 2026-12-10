@@ -80,6 +80,9 @@ class Repository(private val api: Api, private val dao: CacheDao, private val on
         }
     }
 
+    /** A sync soon, through the worker (after an admin change that alters what lists show). */
+    fun syncAllLater() = onQueued()
+
     /** Applies [change] to the offline copy now and queues it for the server. */
     suspend fun edit(change: Change) {
         when (change) {

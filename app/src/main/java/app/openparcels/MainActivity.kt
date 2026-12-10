@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
@@ -78,6 +80,8 @@ enum class Tab(val label: Int, val icon: ImageVector, val inBar: Boolean) {
     MAP(R.string.w_shell_nav_map, Icons.Filled.LocationOn, true),
     CALENDAR(R.string.w_shell_nav_calendar, Icons.Filled.DateRange, true),
     RETURNS(R.string.w_shell_nav_returns, Icons.Filled.Refresh, false),
+    INTEGRATIONS(R.string.w_shell_nav_integrations, Icons.Filled.Build, false),
+    ADMIN(R.string.w_shell_nav_admin, Icons.Filled.Lock, false),
     SETTINGS(R.string.w_shell_nav_settings, Icons.Filled.Settings, false),
     MORE(R.string.tab_more, Icons.Filled.Menu, true),
 }
@@ -117,6 +121,8 @@ fun Shell(app: App) {
                         Tab.MAP -> MapScreen(app, openParcel)
                         Tab.CALENDAR -> CalendarScreen(app, openParcel, openOrder)
                         Tab.RETURNS -> ReturnsScreen(app, openOrder, openParcel)
+                        Tab.INTEGRATIONS -> IntegrationsScreen(app)
+                        Tab.ADMIN -> AdminScreen(app)
                         Tab.SETTINGS -> SettingsScreen(app)
                         Tab.MORE -> MoreScreen(RAIL_TABS.filter { !it.inBar }) { tab = it }
                     }

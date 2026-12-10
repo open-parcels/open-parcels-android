@@ -121,4 +121,10 @@
     <string name="cal_subscribe">In einer Kalender-App abonnieren</string>
     <string name="cal_feed_failed">Der Feed konnte nicht erstellt oder geöffnet werden.</string>
     <string name="tab_more">Mehr</string>
+    <string name="close">Schließen</string>
+    <string name="write_failed">Der Server hat abgelehnt</string>
+    <string name="needs_connection">Braucht eine Verbindung zum Server; wieder möglich, sobald online.</string>
+    <string name="clear_counts">Pakete: %2$d, Bestellungen: %3$d, auch anderswo gemeldet: %4$d („%1$s“).</string>
+    <string name="theme_hint">Das gewählte Theme gibt dieser App ihre Akzentfarben; das Layout bleibt Material 3.</string>
+    <string name="theme_system">Systemfarben (Material You)</string>
 </resources>
