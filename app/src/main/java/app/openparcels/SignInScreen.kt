@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -63,6 +64,8 @@ fun signInError(e: IOException): SignInError = when {
     e is HttpException -> SignInError(null, e.code, e.serverMessage)
     else -> SignInError(R.string.error_unreachable)
 }
+
+private const val PROBE_PAUSE_MS = 800L
 
 @Composable
 fun SignInScreen(app: App) {
@@ -77,7 +80,12 @@ fun SignInScreen(app: App) {
     var openForReading by remember { mutableStateOf(false) }
     // Asked once the address is complete ("Next" or leaving the field), never per keystroke.
     var probe by remember { mutableStateOf(0) }
-    LaunchedEffect(server) { openForReading = false }
+    LaunchedEffect(server) {
+        openForReading = false
+        // Also asked once typing pauses: closing the keyboard keeps focus, so "Next"/blur may never fire.
+        delay(PROBE_PAUSE_MS)
+        if (normalizeServer(server) != null) probe++
+    }
     LaunchedEffect(probe) {
         if (probe == 0) return@LaunchedEffect
         val url = normalizeServer(server) ?: return@LaunchedEffect

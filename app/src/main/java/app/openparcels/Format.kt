@@ -89,3 +89,11 @@ fun formatDuration(minutes: Int): String {
 
 fun formatDistance(km: Double, locale: Locale): String =
     if (km < 1) "${(km * 1000).toInt()} m" else String.format(locale, if (km < 10) "%.1f km" else "%.0f km", km)
+
+/** A web message with several counts, kept in ICU form (see scripts/web-strings.py). */
+@androidx.compose.runtime.Composable
+fun icuString(id: Int, vararg args: Pair<String, Any>): String {
+    val pattern = androidx.compose.ui.res.stringResource(id)
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    return android.icu.text.MessageFormat(pattern, locale).format(mapOf(*args))
+}

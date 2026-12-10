@@ -644,10 +644,7 @@
         <item quantity="other">%1$s rows</item>
     </plurals>
     <string name="w_settings_data_removed">Removed %1$s. A backup was saved as %2$s.</string>
-    <plurals name="w_settings_data_removedEverything">
-        <item quantity="one">Removed %1$s parcel and {orders, plural, one {%1$s order} other {%1$s orders}}. Backup: %2$s.</item>
-        <item quantity="other">Removed %1$s parcels and {orders, plural, one {%1$s order} other {%1$s orders}}. Backup: %2$s.</item>
-    </plurals>
+    <string name="w_settings_data_removedEverything" tools:ignore="StringFormatInvalid">Removed {parcels, plural, one {# parcel} other {# parcels}} and {orders, plural, one {# order} other {# orders}}. Backup: {backup}.</string>
     <string name="w_settings_data_caches_images">Images cache</string>
     <string name="w_settings_data_caches_tiles">Tiles cache</string>
     <string name="w_settings_data_caches_collages">Collages cache</string>
@@ -789,19 +786,13 @@
         <item quantity="one">stopped, %1$s run in progress, last pass %2$s, next run %3$s</item>
         <item quantity="other">stopped, %1$s runs in progress, last pass %2$s, next run %3$s</item>
     </plurals>
-    <plurals name="w_admin_status_stream">
-        <item quantity="one">%1$s client connected, {stored, plural, one {%1$s event} other {%1$s events}} kept for replay, {live, plural, one {%1$s courier} other {%1$s couriers}} followed live</item>
-        <item quantity="other">%1$s clients connected, {stored, plural, one {%1$s event} other {%1$s events}} kept for replay, {live, plural, one {%1$s courier} other {%1$s couriers}} followed live</item>
-    </plurals>
+    <string name="w_admin_status_stream" tools:ignore="StringFormatInvalid">{clients, plural, one {# client} other {# clients}} connected, {stored, plural, one {# event} other {# events}} kept for replay, {live, plural, one {# courier} other {# couriers}} followed live</string>
     <string name="w_admin_status_backupsNext">next %1$s</string>
     <string name="w_admin_status_backupsOff">automatic backups off</string>
     <string name="w_admin_status_backupsNone">, none yet</string>
     <string name="w_admin_status_backupsLast">, last %1$s (failed)</string>
     <string name="w_admin_status_officialSet">up to date with %1$s</string>
-    <plurals name="w_admin_status_consumerQueue">
-        <item quantity="one">, %1$s waiting{failed, plural, =0 {} other {, %1$s given up}}</item>
-        <item quantity="other">, %1$s waiting{failed, plural, =0 {} other {, %1$s given up}}</item>
-    </plurals>
+    <string name="w_admin_status_consumerQueue" tools:ignore="StringFormatInvalid">{pending, plural, =0 {} other {, # waiting}}{failed, plural, =0 {} other {, # given up}}</string>
     <string name="w_admin_status_noneYet">None yet.</string>
     <string name="w_admin_status_watching">watching for new email</string>
     <string name="w_admin_status_notConnected">not connected</string>
@@ -975,10 +966,7 @@
     <string name="w_calendar_title">Calendar</string>
     <string name="w_calendar_returnBy">Return by: %1$s</string>
     <string name="w_map_title">Live map</string>
-    <plurals name="w_map_summary">
-        <item quantity="one">%1$s parcel with a place, {couriers, plural, one {%1$s live courier} other {%1$s live couriers}}</item>
-        <item quantity="other">%1$s parcels with a place, {couriers, plural, one {%1$s live courier} other {%1$s live couriers}}</item>
-    </plurals>
+    <string name="w_map_summary" tools:ignore="StringFormatInvalid">{pins, plural, one {# parcel} other {# parcels}} with a place, {couriers, plural, one {# live courier} other {# live couriers}}</string>
     <string name="w_map_parcelsOnMap">Parcels on the map</string>
     <string name="w_map_home">Home</string>
     <plurals name="w_map_stopsAway">
@@ -1048,6 +1036,7 @@
     <string name="w_errors_byCode_tailscale_signed_in">This machine is signed in; sign out first.</string>
     <string name="w_errors_byCode_tailscale_invalid">These Tailscale settings do not fit together.</string>
     <string name="w_errors_byCode_tailscale_failed">Tailscale refused the change.</string>
+    <string name="w_errors_byCode_too_many_push_endpoints">Too many apps are registered for push messages; remove an old one first.</string>
     <string name="w_errors_reasons_not_found_route">This address does not exist.</string>
     <string name="w_errors_reasons_not_found_connection">The connection was not found.</string>
     <string name="w_errors_reasons_not_found_order">The order was not found.</string>

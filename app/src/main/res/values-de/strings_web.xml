@@ -644,10 +644,7 @@
         <item quantity="other">%1$s Zeilen</item>
     </plurals>
     <string name="w_settings_data_removed">Gelöscht: %1$s. Eine Sicherung wurde als %2$s gespeichert.</string>
-    <plurals name="w_settings_data_removedEverything">
-        <item quantity="one">%1$s Paket und {orders, plural, one {%1$s Bestellung} other {%1$s Bestellungen}} gelöscht. Sicherung: %2$s.</item>
-        <item quantity="other">%1$s Pakete und {orders, plural, one {%1$s Bestellung} other {%1$s Bestellungen}} gelöscht. Sicherung: %2$s.</item>
-    </plurals>
+    <string name="w_settings_data_removedEverything" tools:ignore="StringFormatInvalid">{parcels, plural, one {# Paket} other {# Pakete}} und {orders, plural, one {# Bestellung} other {# Bestellungen}} gelöscht. Sicherung: {backup}.</string>
     <string name="w_settings_data_caches_images">Bilder-Cache</string>
     <string name="w_settings_data_caches_tiles">Kartenkachel-Cache</string>
     <string name="w_settings_data_caches_collages">Collagen-Cache</string>
@@ -789,19 +786,13 @@
         <item quantity="one">gestoppt, %1$s Lauf in Arbeit, letzter Durchgang %2$s, nächster Lauf %3$s</item>
         <item quantity="other">gestoppt, %1$s Läufe in Arbeit, letzter Durchgang %2$s, nächster Lauf %3$s</item>
     </plurals>
-    <plurals name="w_admin_status_stream">
-        <item quantity="one">%1$s Client verbunden, {stored, plural, one {%1$s Ereignis} other {%1$s Ereignisse}} zum Nachspielen gespeichert, %2$s Zusteller live verfolgt</item>
-        <item quantity="other">%1$s Clients verbunden, {stored, plural, one {%1$s Ereignis} other {%1$s Ereignisse}} zum Nachspielen gespeichert, %2$s Zusteller live verfolgt</item>
-    </plurals>
+    <string name="w_admin_status_stream" tools:ignore="StringFormatInvalid">{clients, plural, one {# Client} other {# Clients}} verbunden, {stored, plural, one {# Ereignis} other {# Ereignisse}} zum Nachspielen gespeichert, {live} Zusteller live verfolgt</string>
     <string name="w_admin_status_backupsNext">nächste %1$s</string>
     <string name="w_admin_status_backupsOff">automatische Sicherungen aus</string>
     <string name="w_admin_status_backupsNone">, noch keine</string>
     <string name="w_admin_status_backupsLast">, letzte %1$s (fehlgeschlagen)</string>
     <string name="w_admin_status_officialSet">aktuell mit %1$s</string>
-    <plurals name="w_admin_status_consumerQueue">
-        <item quantity="one">, %1$s wartend{failed, plural, =0 {} other {, %1$s aufgegeben}}</item>
-        <item quantity="other">, %1$s wartend{failed, plural, =0 {} other {, %1$s aufgegeben}}</item>
-    </plurals>
+    <string name="w_admin_status_consumerQueue" tools:ignore="StringFormatInvalid">{pending, plural, =0 {} other {, # wartend}}{failed, plural, =0 {} other {, # aufgegeben}}</string>
     <string name="w_admin_status_noneYet">Noch keine.</string>
     <string name="w_admin_status_watching">wartet auf neue E-Mails</string>
     <string name="w_admin_status_notConnected">nicht verbunden</string>
@@ -975,10 +966,7 @@
     <string name="w_calendar_title">Kalender</string>
     <string name="w_calendar_returnBy">Zurücksenden bis: %1$s</string>
     <string name="w_map_title">Live-Karte</string>
-    <plurals name="w_map_summary">
-        <item quantity="one">%1$s Paket mit Ort, {couriers, plural, one {%1$s Zusteller} other {%1$s Zusteller}} live</item>
-        <item quantity="other">%1$s Pakete mit Ort, {couriers, plural, one {%1$s Zusteller} other {%1$s Zusteller}} live</item>
-    </plurals>
+    <string name="w_map_summary" tools:ignore="StringFormatInvalid">{pins, plural, one {# Paket} other {# Pakete}} mit Ort, {couriers, plural, one {# Zusteller} other {# Zusteller}} live</string>
     <string name="w_map_parcelsOnMap">Pakete auf der Karte</string>
     <string name="w_map_home">Zuhause</string>
     <plurals name="w_map_stopsAway">
@@ -1048,6 +1036,7 @@
     <string name="w_errors_byCode_tailscale_signed_in">Dieses Gerät ist angemeldet; melde es zuerst ab.</string>
     <string name="w_errors_byCode_tailscale_invalid">Diese Tailscale-Einstellungen passen nicht zusammen.</string>
     <string name="w_errors_byCode_tailscale_failed">Tailscale hat die Änderung abgelehnt.</string>
+    <string name="w_errors_byCode_too_many_push_endpoints">Zu viele Apps sind für Push-Nachrichten angemeldet; entferne zuerst eine alte.</string>
     <string name="w_errors_reasons_not_found_route">Diese Adresse gibt es nicht.</string>
     <string name="w_errors_reasons_not_found_connection">Die Verbindung wurde nicht gefunden.</string>
     <string name="w_errors_reasons_not_found_order">Die Bestellung wurde nicht gefunden.</string>

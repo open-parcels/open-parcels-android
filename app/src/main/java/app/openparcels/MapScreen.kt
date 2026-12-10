@@ -32,7 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,7 +71,7 @@ fun MapScreen(app: App, onParcel: (String) -> Unit) {
             Column(mod) {
                 PageTitle(stringResource(R.string.w_map_title))
                 Text(
-                    pluralStringResource(R.plurals.w_map_summary, placed.size, placed.size, couriers.size),
+                    icuString(R.string.w_map_summary, "pins" to placed.size, "couriers" to couriers.size),
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp),
                 )
                 if (bases.size > 1) {
