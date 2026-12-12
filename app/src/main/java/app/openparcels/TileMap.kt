@@ -29,6 +29,8 @@ import coil3.size.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.key
 import kotlin.math.pow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -359,9 +361,12 @@ private fun MapView(
                         if (refused <= deepest && refused > 1) deepest = refused - 1
                     }
                 }
-                // The overlay on top, at its own deepest level (drawn larger past it like the base).
+                // The overlay on top, at its own deepest level, drawn larger one level past it like the
+                // base; further in it is left out rather than blown up into blurred giant labels.
                 overlay?.let { (overlayBase, overlayMax) ->
-                    TileLayer(overlayBase, floor(zoom).toInt().coerceIn(1, overlayMax), u, v, k, wPx, hPx) {}
+                    if (floor(zoom).toInt() <= overlayMax + OVERZOOM) {
+                        TileLayer(overlayBase, floor(zoom).toInt().coerceIn(1, overlayMax), u, v, k, wPx, hPx) {}
+                    }
                 }
             }
             if (route.size > 1) {
@@ -453,6 +458,44 @@ private fun Modifier.upright(): Modifier = layout { measurable, constraints ->
     }
 }
 
+/** The answers that mean "this level has no such tile"; anything else may be tried again. */
+private val REFUSALS = setOf(400, 403, 404)
+
+/** A failed tile is asked again this many times, a little later each time. */
+private const val TILE_RETRIES = 3
+
+/**
+ * One tile. A pinch asks for many at once, and a busy tile proxy turns some away (429, 5xx) or
+ * the network drops one: those are asked again after a pause instead of leaving a hole. Only a
+ * refusal ([REFUSALS]) means the level has no tiles here.
+ */
+@Composable
+private fun TileImage(context: android.content.Context, url: String, modifier: Modifier, onRefused: () -> Unit) {
+    var attempt by remember(url) { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    key(attempt) {
+        AsyncImage(
+            // Decoded at the tile's own 256 px: zoomed far in, a tile is drawn thousands of
+            // pixels wide, and decoding it at that size runs out of memory and shows nothing.
+            model = ImageRequest.Builder(context).data(url).size(Size.ORIGINAL).build(),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            onError = { state ->
+                val code = (state.result.throwable as? HttpException)?.response?.code
+                if (code in REFUSALS) {
+                    onRefused()
+                } else if (attempt < TILE_RETRIES) {
+                    scope.launch {
+                        delay(1_500L * (attempt + 1))
+                        attempt++
+                    }
+                }
+            },
+            modifier = modifier,
+        )
+    }
+}
+
 /** The tiles of level [z] that cover the view, drawn [k] screen pixels per zoom-0 world pixel. */
 @Composable
 private fun TileLayer(tileBase: String, z: Int, u: Double, v: Double, k: Double, wPx: Double, hPx: Double, onRefused: (Int) -> Unit) {
@@ -468,17 +511,7 @@ private fun TileLayer(tileBase: String, z: Int, u: Double, v: Double, k: Double,
             val wrapped = ((tx % n) + n) % n
             val px = ((tx - left) * tilePx).roundToInt()
             val py = ((ty - top) * tilePx).roundToInt()
-            AsyncImage(
-                // Decoded at the tile's own 256 px: zoomed far in, a tile is drawn thousands of
-                // pixels wide, and decoding it at that size runs out of memory and shows nothing.
-                model = ImageRequest.Builder(context).data("$tileBase/$z/$wrapped/$ty").size(Size.ORIGINAL).build(),
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                // Only a refusal (4xx) counts as "no tiles here", never a lost connection.
-                // A server error (a restart, an overloaded upstream) says nothing about the level.
-                onError = { (it.result.throwable as? HttpException)?.response?.code?.let { code -> if (code in 400..499) onRefused(z) } },
-                modifier = Modifier.offset { IntOffset(px, py) }.size(sizeDp),
-            )
+            TileImage(context, "$tileBase/$z/$wrapped/$ty", Modifier.offset { IntOffset(px, py) }.size(sizeDp)) { onRefused(z) }
         }
     }
 }

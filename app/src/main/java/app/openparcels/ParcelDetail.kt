@@ -52,6 +52,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -146,10 +148,12 @@ fun ParcelDetail(app: App, requestedId: String, onBack: (() -> Unit)?, onOrder: 
             if (!isLocalId(id)) item(key = "check") { CheckCard(app, id) }
         }
         val p = parcel
+        var allEvents by rememberSaveable(id) { mutableStateOf(false) }
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             // Landscape tablets: two columns, the timeline alone on the right and everything else
             // on the left, each scrolling on its own.
-            val wide = maxWidth >= SIDE_BY_SIDE_MIN
+            // Landscape only: in portrait the two columns squeeze the map and cards to half width.
+            val wide = maxWidth >= SIDE_BY_SIDE_MIN && maxWidth > maxHeight
             if (p != null && wide) {
                 Row(
                     Modifier.widthIn(max = 1400.dp).fillMaxSize(),
@@ -160,7 +164,7 @@ fun ParcelDetail(app: App, requestedId: String, onBack: (() -> Unit)?, onOrder: 
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        parcelContent(app, p, shared, onOrder, id in pending, withTimeline = false)
+                        parcelContent(app, p, shared, onOrder, id in pending, wideMap = true)
                         actionItems(p)
                     }
                     LazyColumn(
@@ -184,8 +188,10 @@ fun ParcelDetail(app: App, requestedId: String, onBack: (() -> Unit)?, onOrder: 
                     item { Shimmer(Modifier.fillMaxWidth().height(160.dp)) }
                     items(4) { Shimmer(Modifier.fillMaxWidth().height(56.dp)) }
                 } else {
-                    parcelContent(app, p, shared, onOrder, id in pending, withTimeline = true)
+                    // One column: the timeline last and folded, so a long history buries nothing.
+                    parcelContent(app, p, shared, onOrder, id in pending, wideMap = false)
                     actionItems(p)
+                    timelineItems(p, if (allEvents) null else TIMELINE_PREVIEW) { allEvents = true }
                 }
             }
         }
@@ -196,21 +202,24 @@ fun ParcelDetail(app: App, requestedId: String, onBack: (() -> Unit)?, onOrder: 
 private val SIDE_BY_SIDE_MIN = 700.dp
 
 private fun LazyListScope.parcelContent(
-    app: App, p: Parcel, shared: SharedScope?, onOrder: (String) -> Unit, pending: Boolean, withTimeline: Boolean,
+    app: App, p: Parcel, shared: SharedScope?, onOrder: (String) -> Unit, pending: Boolean, wideMap: Boolean,
 ) {
     item(key = "head") { Header(app, p, shared, pending) }
     item(key = "eta") { EtaCard(app, p) }
     if (!p.delivered && p.prediction?.differs == true) item(key = "prediction") { PredictionCard(p.prediction) }
-    item(key = "map") { ParcelMap(app, p, if (withTimeline) 260.dp else 380.dp) }
-    if (withTimeline) timelineItems(p)
+    item(key = "map") { ParcelMap(app, p, if (wideMap) 380.dp else 260.dp) }
     item(key = "items") { ItemsSection(p) }
     item(key = "connections") { ConnectionsSection(p) }
     item(key = "facts") { Facts(p, onOrder) }
 }
 
-private fun LazyListScope.timelineItems(p: Parcel) {
+/** Events shown before "Show more" in the one-column page, so a long history buries nothing. */
+private const val TIMELINE_PREVIEW = 8
+
+private fun LazyListScope.timelineItems(p: Parcel, limit: Int? = null, onShowAll: () -> Unit = {}) {
     item(key = "tl-h") { SectionTitle(stringResource(R.string.w_parcels_history)) }
-    val events = timelineOf(p)
+    val all = timelineOf(p)
+    val events = if (limit == null) all else all.take(limit)
     if (events.isEmpty()) {
         item(key = "tl-none") { Text(stringResource(R.string.w_parcels_noHistory), color = MaterialTheme.colorScheme.onSurfaceVariant) }
     } else {
@@ -222,6 +231,11 @@ private fun LazyListScope.timelineItems(p: Parcel) {
                 item(key = "day-$i") { DayHeader(day) }
             }
             item(key = "ev-$i") { EventRow(e, newest = i == 0, last = i == events.size - 1) }
+        }
+        if (events.size < all.size) {
+            item(key = "tl-more") {
+                TextButton(onShowAll) { Text("${stringResource(R.string.w_common_loadMore)} (${all.size - events.size})") }
+            }
         }
     }
 }
