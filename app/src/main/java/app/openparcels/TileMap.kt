@@ -2,6 +2,7 @@ package app.openparcels
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.AnimatedVisibility
+import androidx.core.content.edit
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -60,6 +61,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
@@ -119,12 +121,36 @@ fun fitZoom(points: List<Pair<Double, Double>>, widthPx: Double, heightPx: Doubl
     return floor(min(zx, zy)).toInt().coerceIn(1, maxZoom)
 }
 
+/**
+ * "Recenter on every update" (the web's layer menu has the same): off, a map follows new places
+ * until the user pans or zooms it; on, every update fits it to all places again. Kept per device.
+ */
+object MapPrefs {
+    private const val KEY = "map_recenter"
+    private val recenterState = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val recenter: kotlinx.coroutines.flow.StateFlow<Boolean> = recenterState
+
+    fun load(context: android.content.Context) {
+        recenterState.value = App.prefs(context).getBoolean(KEY, false)
+    }
+
+    fun setRecenter(context: android.content.Context, on: Boolean) {
+        App.prefs(context).edit { putBoolean(KEY, on) }
+        recenterState.value = on
+    }
+}
+
 data class MapMarker(
     val lat: Double,
     val lon: Double,
     val color: Color,
     val icon: ImageVector? = null,
     val label: String? = null,
+    /** A small dot of the way travelled rather than a pin. */
+    val dot: Boolean = false,
+    /** Shown in a card on the map when tapped ("5 min ago · 32 km/h · 1.4 km away"). */
+    val info: String? = null,
+    // Last, so a trailing lambda is the tap.
     val onClick: (() -> Unit)? = null,
 )
 
@@ -220,18 +246,31 @@ private fun MapView(
         val startLon = if (points.isEmpty()) 10.0 else (points.maxOf { it.second } + points.minOf { it.second }) / 2
         // The deepest level the tile server really answers; starts at what the style says.
         var deepest by remember(tileBase, maxZoom) { mutableIntStateOf(maxZoom) }
+        // The card of the tapped point, if any.
+        var shown by remember { mutableStateOf<String?>(null) }
         // Never more than two levels past tiles that exist: further, they are drawn too large.
         val topZoom = (deepest + OVERZOOM).toDouble()
         // The pinch handler outlives compositions: it reads the limit through this.
         val currentTop by rememberUpdatedState(topZoom)
-        var u by remember(points) { mutableDoubleStateOf(worldX(startLon, 0)) }
-        var v by remember(points) { mutableDoubleStateOf(worldY(startLat, 0)) }
-        var zoom by remember(points) { mutableDoubleStateOf(startZoom) }
+        var u by remember(points.isEmpty()) { mutableDoubleStateOf(worldX(startLon, 0)) }
+        var v by remember(points.isEmpty()) { mutableDoubleStateOf(worldY(startLat, 0)) }
+        var zoom by remember(points.isEmpty()) { mutableDoubleStateOf(startZoom) }
+        // New places (a courier moving) refit the view until the user pans or zooms, or always
+        // with "Recenter on every update"; as the web's maps do.
+        var userMoved by remember { mutableStateOf(false) }
+        val recenter by MapPrefs.recenter.collectAsState()
+        LaunchedEffect(points) {
+            if (points.isEmpty() || (userMoved && !recenter)) return@LaunchedEffect
+            u = worldX(startLon, 0)
+            v = worldY(startLat, 0)
+            zoom = startZoom
+        }
         LaunchedEffect(topZoom) { if (zoom > topZoom) zoom = topZoom }
         val scope = rememberCoroutineScope()
         var zoomJob by remember { mutableStateOf<Job?>(null) }
         fun zoomTo(target: Double) {
             zoomJob?.cancel()
+            userMoved = true
             zoomJob = scope.launch {
                 animate(zoom.toFloat(), target.coerceIn(1.0, topZoom).toFloat(), animationSpec = tween(250)) { value, _ -> zoom = value.toDouble() }
             }
@@ -243,9 +282,10 @@ private fun MapView(
         fun sy(lat: Double) = ((worldY(lat, 0) - v) * k + hPx / 2).toFloat()
 
         Box(
-            Modifier.fillMaxSize().pointerInput(points) {
+            Modifier.fillMaxSize().pointerInput(wPx, hPx) {
                 detectTransformGestures { centroid, pan, gestureZoom, _ ->
                     zoomJob?.cancel()
+                    userMoved = true
                     val before = scale * 2.0.pow(zoom)
                     // The point under the fingers stays under them while pinching.
                     val cu = u + (centroid.x - wPx / 2) / before
@@ -279,25 +319,35 @@ private fun MapView(
                     }
                 }
             }
-            markers.forEach { m ->
+            // Dots first, so the pins lie on top of them.
+            markers.sortedByDescending { it.dot }.forEach { m ->
                 val px = sx(m.lon).roundToInt()
                 val py = sy(m.lat).roundToInt()
-                // A 30 dp dot inside a 48 dp touch target.
-                val target = 48.dp
+                // A 30 dp pin (a 10 dp dot) inside a 48 dp touch target: the whole of it answers.
+                val target = if (m.dot) 32.dp else 48.dp
                 val half = with(density) { (target / 2).roundToPx() }
+                val tap = m.onClick ?: m.info?.let { text -> { shown = text } }
                 Box(
                     Modifier.offset { IntOffset(px - half, py - half) }.size(target)
-                        .let { if (m.onClick != null) it.clickable { m.onClick.invoke() } else it },
+                        .let { if (tap != null) it.clickable(onClickLabel = m.label) { tap() } else it },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
-                        Modifier.size(30.dp).background(m.color, CircleShape).border(2.dp, Color.White, CircleShape),
+                        Modifier.size(if (m.dot) 10.dp else 30.dp).background(m.color, CircleShape)
+                            .border(if (m.dot) 1.dp else 2.dp, Color.White, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (m.icon != null) Icon(m.icon, m.label, tint = Color.White, modifier = Modifier.size(16.dp))
                     }
                 }
             }
+        }
+        shown?.let { text ->
+            // Top centre, clear of the zoom controls (left) and the corner rule (bottom right).
+            Surface(
+                shape = RoundedCornerShape(12.dp), tonalElevation = 3.dp, shadowElevation = 3.dp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp, start = 64.dp, end = 64.dp).clickable { shown = null },
+            ) { Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) }
         }
         // Zoom controls top-left: the bottom-right corner may be covered by a floating window.
         var open by rememberSaveable { mutableStateOf(false) }
@@ -310,7 +360,7 @@ private fun MapView(
                         IconButton({ zoomTo(zoom + ZOOM_STEP) }) { Icon(Icons.Filled.Add, stringResource(R.string.zoom_in)) }
                         // A horizontal slider turned upright: top is closer.
                         Slider(
-                            zoom.toFloat(), { zoomJob?.cancel(); zoom = it.toDouble() },
+                            zoom.toFloat(), { zoomJob?.cancel(); userMoved = true; zoom = it.toDouble() },
                             valueRange = 1f..topZoom.toFloat(),
                             modifier = Modifier.semantics { contentDescription = zoomText }.upright().width(160.dp).height(40.dp),
                         )
@@ -325,6 +375,8 @@ private fun MapView(
             FilledTonalIconButton({
                 zoomJob?.cancel()
                 u = worldX(startLon, 0); v = worldY(startLat, 0); zoomTo(startZoom)
+                // "Show everything" hands the view back to the updates.
+                userMoved = false
             }) { Icon(Icons.Filled.Home, stringResource(R.string.zoom_reset)) }
         }
         if (attribution != null) {

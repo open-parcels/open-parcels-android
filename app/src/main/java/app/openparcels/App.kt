@@ -60,6 +60,7 @@ class App : Application(), SingletonImageLoader.Factory {
         )
         signedInState.value = tokens.current() != null
         AppTheme.load(this)
+        MapPrefs.load(this)
         Push.load(this)
         online = Connectivity(this) { SyncWorker.runNow(this) }
         api = Api(http, tokens) { answered -> online.serverAnswered(answered) }

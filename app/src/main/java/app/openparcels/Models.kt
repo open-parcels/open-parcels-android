@@ -42,6 +42,11 @@ data class HistoryEvent(
     val status: String = "unknown",
     @SerialName("raw_status") val rawStatus: String = "",
     val location: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    /** km from home and km/h from the scan before, worked out by the server. */
+    @SerialName("home_km") val homeKm: Double? = null,
+    @SerialName("speed_kmh") val speedKmh: Int? = null,
 )
 
 @Serializable
@@ -136,7 +141,14 @@ data class Trip(
 )
 
 @Serializable
-data class TrackPoint(val at: String, val latitude: Double, val longitude: Double)
+data class TrackPoint(
+    val at: String,
+    val latitude: Double,
+    val longitude: Double,
+    /** km from home and km/h from the position before, worked out by the server. */
+    @SerialName("home_km") val homeKm: Double? = null,
+    @SerialName("speed_kmh") val speedKmh: Int? = null,
+)
 
 @Serializable
 data class CarrierInfo(val id: String, val name: String, val logo: String? = null, val aliases: List<String> = emptyList())

@@ -79,6 +79,8 @@ fun MapScreen(app: App, onParcel: (String) -> Unit) {
                 if (bases.size > 1) {
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         bases.forEach { l -> FilterChip(l.id == base?.id, { layerId = l.id }, { Text(l.label) }) }
+                        val recenter by MapPrefs.recenter.collectAsStateWithLifecycle()
+                        FilterChip(recenter, { MapPrefs.setRecenter(app, !recenter) }, { Text(stringResource(R.string.w_map_recenter)) })
                     }
                 }
                 TileMap(

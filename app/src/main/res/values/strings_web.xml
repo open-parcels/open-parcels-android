@@ -978,6 +978,13 @@
         <item quantity="other">, %1$s stops away</item>
     </plurals>
     <string name="w_map_approximateTown">Approximate: the event named only the town</string>
+    <string name="w_map_recenter">Recenter on every update</string>
+    <string name="w_map_zoom">Zoom</string>
+    <string name="w_map_zoomIn">Zoom in</string>
+    <string name="w_map_zoomOut">Zoom out</string>
+    <string name="w_map_showAll">Show everything</string>
+    <string name="w_map_fullscreen">Fullscreen</string>
+    <string name="w_map_exitFullscreen">Exit fullscreen</string>
     <string name="w_map_speed">, %1$s</string>
     <string name="w_map_inTransit">Parcels in transit</string>
     <string name="w_map_noneInTransit">No active parcels in transit.</string>

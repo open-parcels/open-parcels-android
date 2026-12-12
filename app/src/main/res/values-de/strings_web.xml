@@ -978,6 +978,13 @@
         <item quantity="other">, noch %1$s Stopps</item>
     </plurals>
     <string name="w_map_approximateTown">Ungefähr: Das Ereignis nannte nur den Ort</string>
+    <string name="w_map_recenter">Bei jeder Aktualisierung neu zentrieren</string>
+    <string name="w_map_zoom">Zoom</string>
+    <string name="w_map_zoomIn">Vergrößern</string>
+    <string name="w_map_zoomOut">Verkleinern</string>
+    <string name="w_map_showAll">Alles zeigen</string>
+    <string name="w_map_fullscreen">Vollbild</string>
+    <string name="w_map_exitFullscreen">Vollbild beenden</string>
     <string name="w_map_speed">, %1$s</string>
     <string name="w_map_inTransit">Pakete unterwegs</string>
     <string name="w_map_noneInTransit">Keine aktiven Pakete unterwegs.</string>

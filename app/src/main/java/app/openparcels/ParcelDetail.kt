@@ -351,13 +351,34 @@ private fun ParcelMap(app: App, p: Parcel, mapHeight: Dp = 260.dp) {
     val layers = remember(layersJson) { layersJson?.let { runCatching { ApiJson.decodeFromString(MapLayers.serializer(), it) }.getOrNull() } }
     val home = remember(settingsJson) { settingsJson?.let { runCatching { ApiJson.decodeFromString(AppSettings.serializer(), it) }.getOrNull()?.home } }
     val c = MaterialTheme.colorScheme
+    val locale = Locale.getDefault()
+    val zone = ZoneId.systemDefault()
+    val awayText = stringResource(R.string.w_map_away, "%s")
+    // "12:41 · 32 km/h · 1.4 km away", as the web's popups say it; the server worked out both.
+    fun info(at: String?, speed: Int?, km: Double?): String = listOfNotNull(
+        formatTime(at, zone, locale),
+        speed?.let { formatSpeed(it, locale) },
+        km?.let { awayText.replace("%s", formatDistance(it, locale)) },
+    ).joinToString(" · ")
     val markers = buildList {
         val mapColors = LocalMapColors.current
+        val route = mapColors?.route ?: c.primary
+        p.courierTrack.forEach { add(MapMarker(it.latitude, it.longitude, route, dot = true, info = info(it.at, it.speedKmh, it.homeKm))) }
+        p.history.forEach { e ->
+            val lat = e.latitude ?: return@forEach
+            val lon = e.longitude ?: return@forEach
+            add(MapMarker(lat, lon, c.tertiary, dot = true, label = e.location, info = listOfNotNull(e.location, info(e.timestamp, e.speedKmh, e.homeKm)).joinToString(" · ")))
+        }
         home?.let { add(MapMarker(it.latitude, it.longitude, mapColors?.home ?: c.secondary, Icons.Filled.Home, stringResource(R.string.w_map_home))) }
         p.location?.let { add(MapMarker(it.latitude, it.longitude, parcelLook(p.status).content, Icons.Filled.LocationOn, it.name)) }
         val live = p.live
         if (live?.latitude != null && live.longitude != null && live.state != "ended") {
-            add(MapMarker(live.latitude, live.longitude, mapColors?.courier ?: c.primary, Icons.Filled.Person, stringResource(R.string.w_map_courier)))
+            add(
+                MapMarker(
+                    live.latitude, live.longitude, mapColors?.courier ?: c.primary, Icons.Filled.Person, stringResource(R.string.w_map_courier),
+                    info = info(p.location?.at, live.speedKmh, p.location?.homeKm),
+                ),
+            )
         }
     }
     if (markers.isEmpty() || layers == null) return
