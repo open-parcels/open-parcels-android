@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.layout
 import kotlinx.coroutines.Job
+import coil3.network.HttpException
+import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.launch
 import kotlin.math.pow
 import androidx.compose.foundation.background
@@ -205,6 +207,8 @@ private fun MapView(
         val startLat = if (points.isEmpty()) 51.0 else (points.maxOf { it.first } + points.minOf { it.first }) / 2
         val startLon = if (points.isEmpty()) 10.0 else (points.maxOf { it.second } + points.minOf { it.second }) / 2
         val topZoom = (maxZoom + OVERZOOM).toDouble()
+        // The deepest level the tile server really answers; starts at what the style says.
+        var deepest by remember(tileBase, maxZoom) { mutableIntStateOf(maxZoom) }
         var u by remember(points) { mutableDoubleStateOf(worldX(startLon, 0)) }
         var v by remember(points) { mutableDoubleStateOf(worldY(startLat, 0)) }
         var zoom by remember(points) { mutableDoubleStateOf(startZoom) }
@@ -241,9 +245,12 @@ private fun MapView(
             if (tileBase != null) {
                 // The level below is drawn first: while a tile loads, or where the deepest level
                 // has none, the coarser one shows instead of an empty square.
-                val level = floor(zoom).toInt().coerceIn(1, maxZoom)
+                val level = floor(zoom).toInt().coerceIn(1, deepest)
                 for (z in listOf(level - 1, level).filter { it >= 1 }) {
-                    TileLayer(tileBase, z, u, v, k, wPx, hPx)
+                    TileLayer(tileBase, z, u, v, k, wPx, hPx) { refused ->
+                        // A style that claims deeper tiles than its server gives: stop above them.
+                        if (refused <= deepest && refused > 1) deepest = refused - 1
+                    }
                 }
             }
             if (route.size > 1) {
@@ -321,7 +328,7 @@ private fun Modifier.upright(): Modifier = layout { measurable, constraints ->
 
 /** The tiles of level [z] that cover the view, drawn [k] screen pixels per zoom-0 world pixel. */
 @Composable
-private fun TileLayer(tileBase: String, z: Int, u: Double, v: Double, k: Double, wPx: Double, hPx: Double) {
+private fun TileLayer(tileBase: String, z: Int, u: Double, v: Double, k: Double, wPx: Double, hPx: Double, onRefused: (Int) -> Unit) {
     val n = 1 shl z
     val tilePx = k * TILE / n
     val left = u * n / TILE - wPx / 2 / tilePx
@@ -337,6 +344,8 @@ private fun TileLayer(tileBase: String, z: Int, u: Double, v: Double, k: Double,
                 model = "$tileBase/$z/$wrapped/$ty",
                 contentDescription = null,
                 contentScale = ContentScale.FillBounds,
+                // Only an answer counts as "no tiles here", never a lost connection.
+                onError = { if (it.result.throwable is HttpException) onRefused(z) },
                 modifier = Modifier.offset { IntOffset(px, py) }.size(sizeDp),
             )
         }
