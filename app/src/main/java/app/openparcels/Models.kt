@@ -181,6 +181,8 @@ data class Parcel(
     val location: Place? = null,
     @SerialName("last_scan") val lastScan: Place? = null,
     val live: LiveState? = null,
+    /** How it travels (plane, ship, heli, train, bike, van, truck, unknown), from the server. */
+    val transport: String = "unknown",
     @SerialName("delivery_photo") val deliveryPhoto: String? = null,
     val connections: List<ParcelConnection> = emptyList(),
     val lookup: Lookup = Lookup(),
@@ -319,6 +321,7 @@ data class MapLayer(
 data class MapLayers(
     val layers: List<MapLayer> = emptyList(),
     @SerialName("default_base") val defaultBase: String = "",
+    @SerialName("default_overlay") val defaultOverlay: String? = null,
 )
 
 @Serializable

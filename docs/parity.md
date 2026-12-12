@@ -86,8 +86,8 @@ integrations). Readers and anonymous access see write controls disabled with a o
 | Active parcels at their place, live couriers, home | ✅ |
 | Summary line, "in transit" list | ✅ |
 | Base layer choice, pinch and button zoom | ✅ |
-| Overlay layers | ❌ only base layers are drawn so far |
-| Animated route, vehicle icons | ❌ a dashed courier track and plain markers |
+| Overlay layers | ✅ chips on the Live map; the picked style and overlay are kept per device and used by every map |
+| Animated route, vehicle icons | ✅ vehicle icons from the server's `transport`; the track is dashed and dotted, not animated (❌ animation: battery) |
 
 ## Integrations (`connections/`, `consumers/`, `providers/`)
 

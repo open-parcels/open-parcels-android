@@ -370,7 +370,7 @@ private fun ParcelMap(app: App, p: Parcel, mapHeight: Dp = 260.dp) {
             add(MapMarker(lat, lon, c.tertiary, dot = true, label = e.location, info = listOfNotNull(e.location, info(e.timestamp, e.speedKmh, e.homeKm)).joinToString(" · ")))
         }
         home?.let { add(MapMarker(it.latitude, it.longitude, mapColors?.home ?: c.secondary, Icons.Filled.Home, stringResource(R.string.w_map_home))) }
-        p.location?.let { add(MapMarker(it.latitude, it.longitude, parcelLook(p.status).content, Icons.Filled.LocationOn, it.name)) }
+        p.location?.let { add(MapMarker(it.latitude, it.longitude, parcelLook(p.status).content, transportIcon(p.transport), it.name)) }
         val live = p.live
         if (live?.latitude != null && live.longitude != null && live.state != "ended") {
             add(
@@ -382,13 +382,16 @@ private fun ParcelMap(app: App, p: Parcel, mapHeight: Dp = 260.dp) {
         }
     }
     if (markers.isEmpty() || layers == null) return
-    val base = layers.layers.firstOrNull { it.id == layers.defaultBase } ?: layers.layers.firstOrNull { it.kind == "base" } ?: return
+    // The style picked on the Live map applies here too, as on the web.
+    val (base, overlay) = chosenStyle(layers)
+    if (base == null) return
     TileMap(
         tileBase = app.api.tileBase(base.id),
         markers = markers,
         route = p.courierTrack.map { it.latitude to it.longitude },
         maxZoom = base.maxZoom,
-        attribution = plainText(base.attribution),
+        attribution = listOfNotNull(base.attribution, overlay?.attribution).joinToString(" · ") { plainText(it) },
+        overlay = overlay?.let { app.api.tileBase(it.id)?.let { url -> url to it.maxZoom } },
         modifier = Modifier.fillMaxWidth().height(mapHeight).clip(RoundedCornerShape(16.dp)),
     )
 }

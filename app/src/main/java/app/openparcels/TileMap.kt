@@ -127,17 +127,61 @@ fun fitZoom(points: List<Pair<Double, Double>>, widthPx: Double, heightPx: Doubl
  */
 object MapPrefs {
     private const val KEY = "map_recenter"
+    private const val BASE = "map_base"
+    private const val OVERLAY = "map_overlay"
+
+    /** "No overlay" picked on purpose, as opposed to none picked yet (the server's default). */
+    const val NO_OVERLAY = "none"
     private val recenterState = kotlinx.coroutines.flow.MutableStateFlow(false)
     val recenter: kotlinx.coroutines.flow.StateFlow<Boolean> = recenterState
+    private val baseState = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    /** The base style picked on this device, as the web keeps it per browser; null: the server's. */
+    val base: kotlinx.coroutines.flow.StateFlow<String?> = baseState
+    private val overlayState = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    /** The overlay picked, [NO_OVERLAY], or null for the server's default. */
+    val overlay: kotlinx.coroutines.flow.StateFlow<String?> = overlayState
 
     fun load(context: android.content.Context) {
-        recenterState.value = App.prefs(context).getBoolean(KEY, false)
+        val p = App.prefs(context)
+        recenterState.value = p.getBoolean(KEY, false)
+        baseState.value = p.getString(BASE, null)
+        overlayState.value = p.getString(OVERLAY, null)
     }
 
     fun setRecenter(context: android.content.Context, on: Boolean) {
         App.prefs(context).edit { putBoolean(KEY, on) }
         recenterState.value = on
     }
+
+    fun setBase(context: android.content.Context, id: String) {
+        App.prefs(context).edit { putString(BASE, id) }
+        baseState.value = id
+    }
+
+    fun setOverlay(context: android.content.Context, id: String?) {
+        val value = id ?: NO_OVERLAY
+        App.prefs(context).edit { putString(OVERLAY, value) }
+        overlayState.value = value
+    }
+}
+
+/** The base and overlay a map shows: this device's pick, else the server's defaults. */
+@Composable
+fun chosenStyle(layers: MapLayers?): Pair<MapLayer?, MapLayer?> {
+    val baseId by MapPrefs.base.collectAsState()
+    val overlayId by MapPrefs.overlay.collectAsState()
+    val all = layers?.layers.orEmpty()
+    val bases = all.filter { it.kind == "base" }
+    val base = bases.firstOrNull { it.id == baseId } ?: bases.firstOrNull { it.id == layers?.defaultBase } ?: bases.firstOrNull()
+    val overlays = all.filter { it.kind == "overlay" }
+    val overlay = when (overlayId) {
+        MapPrefs.NO_OVERLAY -> null
+        null -> overlays.firstOrNull { it.id == layers?.defaultOverlay }
+        else -> overlays.firstOrNull { it.id == overlayId }
+    }
+    return base to overlay
 }
 
 data class MapMarker(
@@ -166,9 +210,11 @@ fun TileMap(
     route: List<Pair<Double, Double>> = emptyList(),
     maxZoom: Int = 18,
     attribution: String? = null,
+    /** An overlay (borders and labels) drawn over the base: its tile URL and deepest level. */
+    overlay: Pair<String, Int>? = null,
 ) {
     var full by rememberSaveable { mutableStateOf(false) }
-    val map = @Composable { mod: Modifier -> MapView(tileBase, markers, mod, route, maxZoom, attribution) }
+    val map = @Composable { mod: Modifier -> MapView(tileBase, markers, mod, route, maxZoom, attribution, overlay) }
     Box(modifier) {
         map(Modifier.fillMaxSize())
         // Top-right, like the zoom buttons kept out of the bottom-right corner (floating windows).
@@ -235,6 +281,7 @@ private fun MapView(
     route: List<Pair<Double, Double>>,
     maxZoom: Int,
     attribution: String?,
+    overlay: Pair<String, Int>?,
 ) {
     BoxWithConstraints(modifier.clipToBounds().background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         val density = LocalDensity.current
@@ -308,6 +355,10 @@ private fun MapView(
                         // A style that claims deeper tiles than its server gives: stop above them.
                         if (refused <= deepest && refused > 1) deepest = refused - 1
                     }
+                }
+                // The overlay on top, at its own deepest level (drawn larger past it like the base).
+                overlay?.let { (overlayBase, overlayMax) ->
+                    TileLayer(overlayBase, floor(zoom).toInt().coerceIn(1, overlayMax), u, v, k, wPx, hPx) {}
                 }
             }
             if (route.size > 1) {

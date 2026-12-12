@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -49,9 +48,9 @@ fun MapScreen(app: App, onParcel: (String) -> Unit) {
     val settingsJson by app.repo.settings.collectAsStateWithLifecycle(null)
     val layers = remember(layersJson) { layersJson?.let { runCatching { ApiJson.decodeFromString(MapLayers.serializer(), it) }.getOrNull() } }
     val home = remember(settingsJson) { settingsJson?.let { runCatching { ApiJson.decodeFromString(AppSettings.serializer(), it) }.getOrNull()?.home } }
-    var layerId by rememberSaveable { mutableStateOf<String?>(null) }
     val bases = layers?.layers.orEmpty().filter { it.kind == "base" }
-    val base = bases.firstOrNull { it.id == (layerId ?: layers?.defaultBase) } ?: bases.firstOrNull()
+    val overlays = layers?.layers.orEmpty().filter { it.kind == "overlay" }
+    val (base, overlay) = chosenStyle(layers)
     val c = MaterialTheme.colorScheme
     val placed = parcels.filter { it.location != null }
     val couriers = parcels.filter { it.live?.latitude != null && it.live.longitude != null && it.live.state != "ended" }
@@ -60,7 +59,7 @@ fun MapScreen(app: App, onParcel: (String) -> Unit) {
         home?.let { add(MapMarker(it.latitude, it.longitude, mapColors?.home ?: c.secondary, Icons.Filled.Home, stringResource(R.string.w_map_home))) }
         placed.forEach { p ->
             val loc = p.location ?: return@forEach
-            add(MapMarker(loc.latitude, loc.longitude, parcelLook(p.status).content, Icons.Filled.LocationOn, p.title) { onParcel(p.id) })
+            add(MapMarker(loc.latitude, loc.longitude, parcelLook(p.status).content, transportIcon(p.transport), p.title) { onParcel(p.id) })
         }
         couriers.forEach { p ->
             val live = p.live ?: return@forEach
@@ -76,9 +75,13 @@ fun MapScreen(app: App, onParcel: (String) -> Unit) {
                     icuString(R.string.w_map_summary, "pins" to placed.size, "couriers" to couriers.size),
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp),
                 )
-                if (bases.size > 1) {
+                if (bases.size + overlays.size > 0) {
                     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        bases.forEach { l -> FilterChip(l.id == base?.id, { layerId = l.id }, { Text(l.label) }) }
+                        bases.forEach { l -> FilterChip(l.id == base?.id, { MapPrefs.setBase(app, l.id) }, { Text(l.label) }) }
+                        // Overlays switch on and off, as the web's checkboxes do.
+                        overlays.forEach { l ->
+                            FilterChip(l.id == overlay?.id, { MapPrefs.setOverlay(app, if (l.id == overlay?.id) null else l.id) }, { Text(l.label) })
+                        }
                         val recenter by MapPrefs.recenter.collectAsStateWithLifecycle()
                         FilterChip(recenter, { MapPrefs.setRecenter(app, !recenter) }, { Text(stringResource(R.string.w_map_recenter)) })
                     }
@@ -87,7 +90,8 @@ fun MapScreen(app: App, onParcel: (String) -> Unit) {
                     tileBase = base?.let { app.api.tileBase(it.id) },
                     markers = markers,
                     maxZoom = base?.maxZoom ?: 18,
-                    attribution = base?.attribution?.let { plainText(it) },
+                    attribution = listOfNotNull(base?.attribution, overlay?.attribution).joinToString(" · ") { plainText(it) }.ifEmpty { null },
+                    overlay = overlay?.let { app.api.tileBase(it.id)?.let { url -> url to it.maxZoom } },
                     modifier = Modifier.fillMaxWidth().weight(1f).padding(8.dp),
                 )
             }
