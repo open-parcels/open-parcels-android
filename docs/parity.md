@@ -17,7 +17,7 @@ integrations). Readers and anonymous access see write controls disabled with a o
 | Integrations, Admin groups | ✅ (Admin and edit controls only work for the admin role) |
 | Log in (admin / reader), reading without login | ✅ sign-in screen, "Continue without signing in" |
 | Log out | ✅ Settings |
-| Live event stream (SSE) for instant updates | ❌ not kept open; UnifiedPush pings start a sync where the server supports them, else hourly, on reconnect and pull-to-refresh |
+| Live event stream (SSE) for instant updates | ✅ open while the app is on screen (courier positions about every 30 s, every other event at once, resumed with Last-Event-ID); in the background UnifiedPush pings, hourly, on reconnect |
 | Reader-password notice banner (dismiss) | ❌ admin-only web hint; the reader password itself is in Admin → Settings → Security |
 | API docs link | ❌ developer page, not useful on a phone |
 

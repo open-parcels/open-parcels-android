@@ -76,6 +76,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * One parcel as the web's detail page: header, delivery card, usual arrival, map, timeline,
@@ -416,7 +417,10 @@ private fun EventRow(e: TimelineEntry, newest: Boolean, last: Boolean) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.LocationOn, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
                     Spacer(Modifier.width(3.dp))
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        listOfNotNull(it, e.distanceKm?.let { km -> "+" + formatDistance(km, Locale.getDefault()) }).joinToString("  "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -513,6 +517,19 @@ private fun Facts(p: Parcel, onOrder: (String) -> Unit) {
                         )
                     }
                 }
+            }
+            p.live?.speedKmh?.let { Fact(stringResource(R.string.w_parcels_courierSpeed), formatSpeed(it, Locale.getDefault())) }
+            p.trip?.let { trip ->
+                val locale = Locale.getDefault()
+                Fact(
+                    stringResource(R.string.w_parcels_trip),
+                    stringResource(
+                        R.string.w_parcels_tripValue,
+                        formatDistance(trip.distanceKm, locale),
+                        formatDuration((trip.hours * 60).roundToInt()),
+                        formatSpeed(trip.speedKmh, locale),
+                    ),
+                )
             }
             formatDateTime(p.updatedAt, zone, Locale.getDefault())?.let { Fact(stringResource(R.string.w_parcels_columnUpdated), it) }
             p.url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }?.let { url ->

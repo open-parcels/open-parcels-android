@@ -45,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +65,18 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(Language.wrap(newBase))
     }
 
+    /** The live stream runs only while the app is on screen; push and the hourly sync cover the rest. */
+    override fun onStart() {
+        super.onStart()
+        val app = App.of(this)
+        if (app.signedIn.value) app.live.start()
+    }
+
+    override fun onStop() {
+        App.of(this).live.stop()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -72,6 +85,11 @@ class MainActivity : ComponentActivity() {
             OpenParcelsTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val signedIn by app.signedIn.collectAsStateWithLifecycle()
+                    // Signing in or out while on screen opens or closes the live stream too.
+                    LaunchedEffect(signedIn) {
+                        if (!signedIn) app.live.stop()
+                        else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) app.live.start()
+                    }
                     AnimatedContent(signedIn, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "auth") { inside ->
                         if (inside) Shell(app) else SignInScreen(app)
                     }

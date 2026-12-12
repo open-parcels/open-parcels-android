@@ -31,6 +31,7 @@ class App : Application(), SingletonImageLoader.Factory {
     lateinit var api: Api
     lateinit var repo: Repository
     lateinit var online: Connectivity
+    lateinit var live: LiveStream
 
     /** Work that must finish even when its screen goes away (sign-out, edits, syncs). */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -63,6 +64,7 @@ class App : Application(), SingletonImageLoader.Factory {
         online = Connectivity(this) { SyncWorker.runNow(this) }
         api = Api(http, tokens) { answered -> online.serverAnswered(answered) }
         repo = Repository(api, db, scope) { SyncWorker.runNow(this) }
+        live = LiveStream(api, repo, scope)
         if (signedInState.value) SyncWorker.schedule(this)
     }
 

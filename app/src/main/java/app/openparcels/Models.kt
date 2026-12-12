@@ -53,6 +53,8 @@ data class TimelineEntry(
     val text: String? = null,
     val location: String? = null,
     @SerialName("stops_away") val stopsAway: Int? = null,
+    /** `tracking`: straight-line km from the scan before with coordinates; null under 1 km. */
+    @SerialName("distance_km") val distanceKm: Double? = null,
 )
 
 @Serializable
@@ -80,6 +82,8 @@ data class LiveState(
     @SerialName("stops_away") val stopsAway: Int? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
+    /** km/h over the courier's last two minutes; null when not known. */
+    @SerialName("speed_kmh") val speedKmh: Int? = null,
     val message: String? = null,
     @SerialName("updated_at") val updatedAt: String = "",
 )
@@ -119,6 +123,14 @@ data class Prediction(
     @SerialName("usual_minutes") val usualMinutes: Int = 0,
     val samples: Int = 0,
     val differs: Boolean = false,
+)
+
+/** The way so far: straight-line km, hours from the first place to the newest, the average. */
+@Serializable
+data class Trip(
+    @SerialName("distance_km") val distanceKm: Double,
+    val hours: Double,
+    @SerialName("speed_kmh") val speedKmh: Int,
 )
 
 @Serializable
@@ -163,6 +175,7 @@ data class Parcel(
     @SerialName("updated_at") val updatedAt: String = "",
     val timeline: List<TimelineEntry> = emptyList(),
     val prediction: Prediction? = null,
+    val trip: Trip? = null,
 ) {
     /** Not delivered and not archived: the server's meaning of `active`. */
     val active: Boolean get() = !delivered && archivedAt == null

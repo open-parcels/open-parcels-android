@@ -3,6 +3,8 @@ package app.openparcels
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -290,6 +292,30 @@ class Repository(
     }
 
     /** Fetches one parcel's full detail into the copy; offline the cached one stays. */
+    private var soon: Job? = null
+
+    /** A sync shortly, once a burst of events is over (the live stream's catch-all). */
+    fun syncSoon() {
+        soon?.cancel()
+        soon = scope.launch {
+            delay(SYNC_SOON_MS)
+            syncAll()
+        }
+    }
+
+    /** A courier position from the live stream: the stored parcel's courier and route move at once. */
+    suspend fun applyLivePosition(position: LivePosition) {
+        val row = dao.parcelNow(position.parcelId) ?: return
+        val parcel = row.parcel()
+        val live = parcel.live ?: return
+        val point = TrackPoint(position.at ?: Instant.now().toString(), position.latitude, position.longitude)
+        val moved = parcel.copy(
+            live = live.copy(latitude = position.latitude, longitude = position.longitude, stopsAway = position.stopsAway ?: live.stopsAway, speedKmh = position.speedKmh),
+            courierTrack = (parcel.courierTrack + point).takeLast(MAX_TRACK_POINTS),
+        )
+        dao.upsertParcels(listOf(moved.toRow(full = row.full)))
+    }
+
     suspend fun refreshParcel(id: String) {
         if (isLocalId(id)) return
         try {
@@ -313,6 +339,9 @@ class Repository(
         const val META_MAP_LAYERS = "map_layers"
         const val META_SETTINGS = "settings"
         const val META_RETURNS = "returns"
+        const val SYNC_SOON_MS = 1_000L
+        /** The web keeps the courier's route to the same length per pass; this bounds a long day. */
+        const val MAX_TRACK_POINTS = 500
     }
 }
 

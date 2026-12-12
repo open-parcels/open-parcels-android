@@ -28,6 +28,8 @@ Compose (Material 3, Material You colours on Android 12+). No Google Play servic
 
 - **Everything the web shows:** parcels, orders, returns, live map, calendar, integrations and
   admin pages. [docs/parity.md](docs/parity.md) lists what is not in the app yet, and why.
+- **Live like the website:** while the app is on screen it keeps the server's event stream open,
+  so couriers move on the map about every 30 seconds and every change shows at once.
 - **Offline first:** everything shown is kept on the device (Room, plus a picture and map-tile
   cache). The app opens without a connection, shows "Offline – reconnecting…" and syncs when the
   network comes back, hourly, and on pull to refresh.

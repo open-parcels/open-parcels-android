@@ -192,6 +192,10 @@
     </plurals>
     <string name="w_parcels_usuallyIn">in %1$s</string>
     <string name="w_parcels_usuallyAway">with the courier %1$s away</string>
+    <string name="w_parcels_courierSpeed">Courier speed</string>
+    <string name="w_parcels_trip">Way so far</string>
+    <string name="w_parcels_tripValue">%1$s in %2$s, on average %3$s</string>
+    <string name="w_parcels_legTitle">Straight line from the scan before</string>
     <string name="w_parcels_items">Items</string>
     <string name="w_parcels_noItems">No items known.</string>
     <string name="w_parcels_alsoInOrder">Also in this order</string>
@@ -974,6 +978,7 @@
         <item quantity="other">, %1$s stops away</item>
     </plurals>
     <string name="w_map_approximateTown">Approximate: the event named only the town</string>
+    <string name="w_map_speed">, %1$s</string>
     <string name="w_map_inTransit">Parcels in transit</string>
     <string name="w_map_noneInTransit">No active parcels in transit.</string>
     <string name="w_map_mapStyle">Map style</string>

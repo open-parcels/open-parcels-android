@@ -194,6 +194,26 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager, private val 
     private suspend fun <T> send(method: String, url: HttpUrl, body: String?, ser: KSerializer<T>): T =
         exchange(method, url, body) { decode(it, ser) }
 
+    /**
+     * Opens the server's event stream (`GET /api/v1/events`, server-sent events), resuming after
+     * [lastEventId]. The caller reads and closes the response. A 401 refreshes once and retries.
+     */
+    suspend fun openEvents(lastEventId: String?): Response = withContext(Dispatchers.IO) {
+        val url = base().api("api/v1/events")
+        val creds = tokens.current() ?: throw LoginEndedException()
+        val token = if (creds.anonymous) null else tokens.accessToken() ?: throw LoginEndedException()
+        val stream = http.newBuilder().readTimeout(STREAM_READ_TIMEOUT_S, TimeUnit.SECONDS).build()
+        fun request(t: String?) = authed(url, t, "GET", null).newBuilder()
+            .header("Accept", "text/event-stream")
+            .apply { if (lastEventId != null) header("Last-Event-ID", lastEventId) }
+            .build()
+        val first = stream.newCall(request(token)).execute()
+        if (first.code != 401) return@withContext first
+        first.close()
+        val retry = tokens.afterRejected(token.orEmpty()) ?: throw LoginEndedException()
+        stream.newCall(request(retry)).execute()
+    }
+
     /** One request with the current token; a 401 refreshes once and retries. */
     private suspend fun <R> exchange(method: String, url: HttpUrl, body: String?, handle: (Response) -> R): R = withContext(Dispatchers.IO) {
         val creds = tokens.current() ?: throw LoginEndedException()
@@ -221,6 +241,9 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager, private val 
     }
 
     companion object {
+        /** The server pings every 25 s; a silent minute means the stream is dead. */
+        private const val STREAM_READ_TIMEOUT_S = 70L
+
         fun client(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)

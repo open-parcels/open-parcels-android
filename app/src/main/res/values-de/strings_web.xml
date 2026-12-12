@@ -192,6 +192,10 @@
     </plurals>
     <string name="w_parcels_usuallyIn">in %1$s</string>
     <string name="w_parcels_usuallyAway">mit dem Zusteller %1$s entfernt</string>
+    <string name="w_parcels_courierSpeed">Tempo des Boten</string>
+    <string name="w_parcels_trip">Bisheriger Weg</string>
+    <string name="w_parcels_tripValue">%1$s in %2$s, im Schnitt %3$s</string>
+    <string name="w_parcels_legTitle">Luftlinie vom Scan davor</string>
     <string name="w_parcels_items">Artikel</string>
     <string name="w_parcels_noItems">Keine Artikel bekannt.</string>
     <string name="w_parcels_alsoInOrder">Auch in dieser Bestellung</string>
@@ -974,6 +978,7 @@
         <item quantity="other">, noch %1$s Stopps</item>
     </plurals>
     <string name="w_map_approximateTown">Ungefähr: Das Ereignis nannte nur den Ort</string>
+    <string name="w_map_speed">, %1$s</string>
     <string name="w_map_inTransit">Pakete unterwegs</string>
     <string name="w_map_noneInTransit">Keine aktiven Pakete unterwegs.</string>
     <string name="w_map_mapStyle">Kartenstil</string>

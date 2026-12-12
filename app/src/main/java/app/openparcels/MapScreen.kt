@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import java.util.Locale
 
 /** The live map: active parcels at their last place, live couriers, home; and the list beside it. */
 @Composable
@@ -99,7 +100,7 @@ fun MapScreen(app: App, onParcel: (String) -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(p.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                listOfNotNull(p.location?.name, p.live?.stopsAway?.let { stopsAway(it) }).joinToString(" · ").ifEmpty { LocalCarriers.current.name(p.carrier) },
+                                listOfNotNull(p.location?.name, p.live?.stopsAway?.let { stopsAway(it) }, p.live?.speedKmh?.let { formatSpeed(it, Locale.getDefault()) }).joinToString(" · ").ifEmpty { LocalCarriers.current.name(p.carrier) },
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }

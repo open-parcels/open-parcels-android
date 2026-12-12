@@ -90,6 +90,9 @@ fun formatDuration(minutes: Int): String {
 fun formatDistance(km: Double, locale: Locale): String =
     if (km < 1) "${(km * 1000).toInt()} m" else String.format(locale, if (km < 10) "%.1f km" else "%.0f km", km)
 
+/** A speed such as "95 km/h". */
+fun formatSpeed(kmh: Int, locale: Locale): String = String.format(locale, "%d km/h", kmh)
+
 /** A web message with several counts, kept in ICU form (see scripts/web-strings.py). */
 @androidx.compose.runtime.Composable
 fun icuString(id: Int, vararg args: Pair<String, Any>): String {
