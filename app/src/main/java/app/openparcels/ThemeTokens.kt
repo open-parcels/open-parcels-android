@@ -49,9 +49,34 @@ data class ThemeLook(
 
 /** The map's colours, from the theme's `map-*` tokens (the web's route, home and parcel colours). */
 @Immutable
-data class MapColors(val route: Color, val home: Color, val parcel: Color, val courier: Color)
+data class MapColors(
+    val route: Color,
+    val home: Color,
+    val parcel: Color,
+    val courier: Color,
+    /** `map-truck`, `map-plane` … by transport, as the web colours its icons. */
+    val transport: Map<String, Color> = emptyMap(),
+)
 
-val LocalMapColors = staticCompositionLocalOf<MapColors?> { null }
+/** The default theme's map colours (`tokens.css`), for when no theme is chosen. */
+val DefaultMapColors = MapColors(
+    route = Color(0xFFA78BFA),
+    home = Color(0xFF10B981),
+    parcel = Color(0xFF818CF8),
+    courier = Color(0xFFF59E0B),
+    transport = mapOf(
+        "truck" to Color(0xFFEA580C),
+        "van" to Color(0xFFF59E0B),
+        "plane" to Color(0xFF60A5FA),
+        "ship" to Color(0xFF3B82F6),
+        "train" to Color(0xFFA855F7),
+    ),
+)
+
+/** The colour of a parcel's icon: its transport's token, else the parcel colour. */
+fun MapColors.forTransport(transport: String?): Color = transport.let { this.transport[it] } ?: parcel
+
+val LocalMapColors = staticCompositionLocalOf { DefaultMapColors }
 
 private val RGBA = Regex("""rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)""")
 
@@ -128,6 +153,8 @@ fun themedMapColors(t: Map<String, String>, scheme: ColorScheme): MapColors = Ma
     home = cssColor(t["map-home"]) ?: scheme.secondary,
     parcel = cssColor(t["map-parcel"]) ?: scheme.tertiary,
     courier = cssColor(t["map-van"]) ?: scheme.primary,
+    transport = listOf("truck", "van", "plane", "ship", "train", "heli", "bike")
+        .mapNotNull { name -> cssColor(t["map-$name"])?.let { name to it } }.toMap(),
 )
 
 /** Material shapes with the theme's corner radius for the larger surfaces. */

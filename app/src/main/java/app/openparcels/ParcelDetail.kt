@@ -32,7 +32,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -128,12 +127,54 @@ fun ParcelDetail(app: App, requestedId: String, onBack: (() -> Unit)?, onOrder: 
                 windowInsets = WindowInsets(0),
             )
         }
+        // The edit actions and the "check now" card, at the end of the page (or its left column).
+        val actionItems: LazyListScope.(Parcel) -> Unit = { shown ->
+            item(key = "actions") {
+                ActionsCard(
+                    editable,
+                    listOf(
+                        R.string.rename to { renaming = true },
+                        (if (shown.archivedAt == null) R.string.archive else R.string.unarchive) to
+                            { edit(Change.ParcelArchived(id, shown.archivedAt == null)) },
+                        (if (shown.manualStatus == "delivered") R.string.w_parcels_markNotDelivered else R.string.w_parcels_markDelivered) to
+                            { edit(Change.ParcelManualStatus(id, if (shown.manualStatus == "delivered") null else "delivered")) },
+                        R.string.w_parcels_changeStatus to { statusing = true },
+                        R.string.w_orders_delete to { deleting = true },
+                    ),
+                )
+            }
+            if (!isLocalId(id)) item(key = "check") { CheckCard(app, id) }
+        }
         val p = parcel
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            // Landscape tablets: map and timeline side by side, as the web's detail page.
+            // Landscape tablets: two columns, the timeline alone on the right and everything else
+            // on the left, each scrolling on its own.
             val wide = maxWidth >= SIDE_BY_SIDE_MIN
+            if (p != null && wide) {
+                Row(
+                    Modifier.widthIn(max = 1400.dp).fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    LazyColumn(
+                        Modifier.weight(1.4f).fillMaxHeight(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        parcelContent(app, p, shared, onOrder, id in pending, withTimeline = false)
+                        actionItems(p)
+                    }
+                    LazyColumn(
+                        Modifier.weight(1f).fillMaxHeight(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        timelineItems(p)
+                    }
+                }
+                return@BoxWithConstraints
+            }
             LazyColumn(
-                Modifier.widthIn(max = if (wide) 1200.dp else 760.dp).fillMaxSize(),
+                Modifier.widthIn(max = 760.dp).fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -143,71 +184,28 @@ fun ParcelDetail(app: App, requestedId: String, onBack: (() -> Unit)?, onOrder: 
                     item { Shimmer(Modifier.fillMaxWidth().height(160.dp)) }
                     items(4) { Shimmer(Modifier.fillMaxWidth().height(56.dp)) }
                 } else {
-                    parcelContent(app, p, shared, onOrder, id in pending, wide)
-                    item(key = "actions") {
-                        ActionsCard(
-                            editable,
-                            listOf(
-                                R.string.rename to { renaming = true },
-                                (if (p.archivedAt == null) R.string.archive else R.string.unarchive) to
-                                    { edit(Change.ParcelArchived(id, p.archivedAt == null)) },
-                                (if (p.manualStatus == "delivered") R.string.w_parcels_markNotDelivered else R.string.w_parcels_markDelivered) to
-                                    { edit(Change.ParcelManualStatus(id, if (p.manualStatus == "delivered") null else "delivered")) },
-                                R.string.w_parcels_changeStatus to { statusing = true },
-                                R.string.w_orders_delete to { deleting = true },
-                            ),
-                        )
-                    }
-                    if (!isLocalId(id)) item(key = "check") { CheckCard(app, id) }
+                    parcelContent(app, p, shared, onOrder, id in pending, withTimeline = true)
+                    actionItems(p)
                 }
             }
         }
     }
 }
 
-/** Detail panes at least this wide show the map and the timeline next to each other. */
+/** Detail panes at least this wide show two columns: everything, and the timeline on its own. */
 private val SIDE_BY_SIDE_MIN = 700.dp
 
 private fun LazyListScope.parcelContent(
-    app: App, p: Parcel, shared: SharedScope?, onOrder: (String) -> Unit, pending: Boolean, wide: Boolean,
+    app: App, p: Parcel, shared: SharedScope?, onOrder: (String) -> Unit, pending: Boolean, withTimeline: Boolean,
 ) {
     item(key = "head") { Header(app, p, shared, pending) }
     item(key = "eta") { EtaCard(app, p) }
     if (!p.delivered && p.prediction?.differs == true) item(key = "prediction") { PredictionCard(p.prediction) }
-    if (wide) {
-        item(key = "map-timeline") {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-                Box(Modifier.weight(1f)) { ParcelMap(app, p, 420.dp) }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { Timeline(p) }
-            }
-        }
-    } else {
-        item(key = "map") { ParcelMap(app, p) }
-        timelineItems(p)
-    }
+    item(key = "map") { ParcelMap(app, p, if (withTimeline) 260.dp else 380.dp) }
+    if (withTimeline) timelineItems(p)
     item(key = "items") { ItemsSection(p) }
     item(key = "connections") { ConnectionsSection(p) }
     item(key = "facts") { Facts(p, onOrder) }
-}
-
-/** The timeline as one block, for the side-by-side layout. */
-@Composable
-private fun Timeline(p: Parcel) {
-    SectionTitle(stringResource(R.string.w_parcels_history))
-    val events = timelineOf(p)
-    if (events.isEmpty()) {
-        Text(stringResource(R.string.w_parcels_noHistory), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        return
-    }
-    var lastDay: LocalDate? = null
-    events.forEachIndexed { i, e ->
-        val day = parseDay(e.at, ZoneId.systemDefault())
-        if (day != null && day != lastDay) {
-            lastDay = day
-            DayHeader(day)
-        }
-        EventRow(e, newest = i == 0, last = i == events.size - 1)
-    }
 }
 
 private fun LazyListScope.timelineItems(p: Parcel) {
@@ -362,20 +360,20 @@ private fun ParcelMap(app: App, p: Parcel, mapHeight: Dp = 260.dp) {
     ).joinToString(" · ")
     val markers = buildList {
         val mapColors = LocalMapColors.current
-        val route = mapColors?.route ?: c.primary
+        val route = mapColors.route
         p.courierTrack.forEach { add(MapMarker(it.latitude, it.longitude, route, dot = true, info = info(it.at, it.speedKmh, it.homeKm))) }
         p.history.forEach { e ->
             val lat = e.latitude ?: return@forEach
             val lon = e.longitude ?: return@forEach
             add(MapMarker(lat, lon, c.tertiary, dot = true, label = e.location, info = listOfNotNull(e.location, info(e.timestamp, e.speedKmh, e.homeKm)).joinToString(" · ")))
         }
-        home?.let { add(MapMarker(it.latitude, it.longitude, mapColors?.home ?: c.secondary, Icons.Filled.Home, stringResource(R.string.w_map_home))) }
-        p.location?.let { add(MapMarker(it.latitude, it.longitude, parcelLook(p.status).content, transportIcon(p.transport), it.name)) }
+        home?.let { add(MapMarker(it.latitude, it.longitude, mapColors.home, Lucide.House, stringResource(R.string.w_map_home))) }
+        p.location?.let { add(MapMarker(it.latitude, it.longitude, mapColors.forTransport(p.transport), transportIcon(p.transport), it.name)) }
         val live = p.live
         if (live?.latitude != null && live.longitude != null && live.state != "ended") {
             add(
                 MapMarker(
-                    live.latitude, live.longitude, mapColors?.courier ?: c.primary, Icons.Filled.Person, stringResource(R.string.w_map_courier),
+                    live.latitude, live.longitude, mapColors.courier, Lucide.Van, stringResource(R.string.w_map_courier),
                     info = info(p.location?.at, live.speedKmh, p.location?.homeKm),
                 ),
             )

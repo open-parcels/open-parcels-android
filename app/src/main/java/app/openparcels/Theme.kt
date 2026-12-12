@@ -126,7 +126,7 @@ fun OpenParcelsTheme(content: @Composable () -> Unit) {
     val mapColors = tokens?.let { themedMapColors(it, scheme) }
     val shapes = look?.radiusDp?.let { themedShapes(androidx.compose.material3.Shapes(), it) } ?: androidx.compose.material3.Shapes()
     val typography = fonts?.let { withFont(androidx.compose.material3.Typography(), it) } ?: androidx.compose.material3.Typography()
-    androidx.compose.runtime.CompositionLocalProvider(LocalStatusColors provides status, LocalMapColors provides mapColors) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalStatusColors provides status, LocalMapColors provides (mapColors ?: DefaultMapColors)) {
         MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography, content = content)
     }
 }

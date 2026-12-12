@@ -38,8 +38,8 @@ Compose (Material 3, Material You colours on Android 12+). No Google Play servic
   integration pages need the server and say so.
 - **Push without Google:** optional [UnifiedPush](https://unifiedpush.org) through a distributor
   such as ntfy. A push is only a "sync now" ping; it carries no parcel data.
-- **Tablets:** a navigation rail, list and details side by side, and map and timeline next to each
-  other in landscape. Every map has a fullscreen button.
+- **Tablets:** a navigation rail, list and details side by side; in landscape a parcel's page has
+  two columns, the timeline on its own on the right. Every map has a fullscreen button.
 - **English and German**, following the system or chosen in Settings.
 
 ## Signing in

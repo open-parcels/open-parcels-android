@@ -68,6 +68,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -335,12 +337,13 @@ private fun MapView(
                     userMoved = true
                     val before = scale * 2.0.pow(zoom)
                     // The point under the fingers stays under them while pinching.
-                    val cu = u + (centroid.x - wPx / 2) / before
-                    val cv = v + (centroid.y - hPx / 2) / before
+                    // The point that was under the fingers (before this move) follows them.
+                    val cu = u + (centroid.x - pan.x - wPx / 2) / before
+                    val cv = v + (centroid.y - pan.y - hPx / 2) / before
                     zoom = (zoom + log2(gestureZoom.toDouble())).coerceIn(1.0, currentTop)
                     val after = scale * 2.0.pow(zoom)
-                    u = cu - (centroid.x - pan.x - wPx / 2) / after
-                    v = (cv - (centroid.y - pan.y - hPx / 2) / after).coerceIn(0.0, TILE)
+                    u = cu - (centroid.x - wPx / 2) / after
+                    v = (cv - (centroid.y - hPx / 2) / after).coerceIn(0.0, TILE)
                     u = ((u % TILE) + TILE) % TILE
                 }
             },
@@ -362,7 +365,7 @@ private fun MapView(
                 }
             }
             if (route.size > 1) {
-                val color = LocalMapColors.current?.route ?: MaterialTheme.colorScheme.primary
+                val color = LocalMapColors.current.route
                 Canvas(Modifier.fillMaxSize()) {
                     val pts = route.map { (la, lo) -> Offset(sx(lo), sy(la)) }
                     for (i in 1 until pts.size) {
@@ -383,12 +386,16 @@ private fun MapView(
                         .let { if (tap != null) it.clickable(onClickLabel = m.label) { tap() } else it },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        Modifier.size(if (m.dot) 10.dp else 30.dp).background(m.color, CircleShape)
-                            .border(if (m.dot) 1.dp else 2.dp, Color.White, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (m.icon != null) Icon(m.icon, m.label, tint = Color.White, modifier = Modifier.size(16.dp))
+                    if (m.dot || m.icon == null) {
+                        Box(Modifier.size(10.dp).background(m.color, CircleShape).border(1.dp, Color.White, CircleShape))
+                    } else {
+                        // The web's look: the outline icon in its colour over a soft shadow glow,
+                        // no disc behind it.
+                        Icon(
+                            m.icon, null, tint = Color.Black.copy(alpha = 0.6f),
+                            modifier = Modifier.size(28.dp).offset(y = 2.dp).blur(4.dp, BlurredEdgeTreatment.Unbounded),
+                        )
+                        Icon(m.icon, m.label, tint = m.color, modifier = Modifier.size(28.dp))
                     }
                 }
             }

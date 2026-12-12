@@ -16,9 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,19 +48,18 @@ fun MapScreen(app: App, onParcel: (String) -> Unit) {
     val bases = layers?.layers.orEmpty().filter { it.kind == "base" }
     val overlays = layers?.layers.orEmpty().filter { it.kind == "overlay" }
     val (base, overlay) = chosenStyle(layers)
-    val c = MaterialTheme.colorScheme
     val placed = parcels.filter { it.location != null }
     val couriers = parcels.filter { it.live?.latitude != null && it.live.longitude != null && it.live.state != "ended" }
     val markers = buildList {
         val mapColors = LocalMapColors.current
-        home?.let { add(MapMarker(it.latitude, it.longitude, mapColors?.home ?: c.secondary, Icons.Filled.Home, stringResource(R.string.w_map_home))) }
+        home?.let { add(MapMarker(it.latitude, it.longitude, mapColors.home, Lucide.House, stringResource(R.string.w_map_home))) }
         placed.forEach { p ->
             val loc = p.location ?: return@forEach
-            add(MapMarker(loc.latitude, loc.longitude, parcelLook(p.status).content, transportIcon(p.transport), p.title) { onParcel(p.id) })
+            add(MapMarker(loc.latitude, loc.longitude, mapColors.forTransport(p.transport), transportIcon(p.transport), p.title) { onParcel(p.id) })
         }
         couriers.forEach { p ->
             val live = p.live ?: return@forEach
-            add(MapMarker(live.latitude ?: return@forEach, live.longitude ?: return@forEach, mapColors?.courier ?: c.primary, Icons.Filled.Person, p.title) { onParcel(p.id) })
+            add(MapMarker(live.latitude ?: return@forEach, live.longitude ?: return@forEach, mapColors.courier, Lucide.Van, p.title) { onParcel(p.id) })
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
