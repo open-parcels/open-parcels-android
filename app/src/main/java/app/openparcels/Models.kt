@@ -74,6 +74,8 @@ data class Place(
     val name: String? = null,
     val address: String? = null,
     val at: String? = null,
+    /** Straight-line km from the home location, worked out by the server; null without a home. */
+    @SerialName("home_km") val homeKm: Double? = null,
 )
 
 @Serializable

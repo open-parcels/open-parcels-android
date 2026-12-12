@@ -90,6 +90,7 @@ class LiveStream(private val api: Api, private val repo: Repository, private val
                 longitude = o["longitude"]!!.jsonPrimitive.doubleOrNull!!,
                 stopsAway = o["stops_away"]?.jsonPrimitive?.intOrNull,
                 speedKmh = o["speed_kmh"]?.jsonPrimitive?.intOrNull,
+                homeKm = o["home_km"]?.jsonPrimitive?.doubleOrNull,
                 at = o["position_at"]?.jsonPrimitive?.takeIf { it.isString }?.content,
             )
         }.getOrNull()
@@ -128,4 +129,4 @@ class LiveStream(private val api: Api, private val repo: Repository, private val
 }
 
 /** A courier position from `parcel.live_position` (never stored by the server, never replayed). */
-data class LivePosition(val parcelId: String, val latitude: Double, val longitude: Double, val stopsAway: Int?, val at: String?, val speedKmh: Int? = null)
+data class LivePosition(val parcelId: String, val latitude: Double, val longitude: Double, val stopsAway: Int?, val at: String?, val speedKmh: Int? = null, val homeKm: Double? = null)

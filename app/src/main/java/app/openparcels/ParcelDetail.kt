@@ -280,11 +280,15 @@ private fun EtaCard(app: App, p: Parcel) {
                         style = MaterialTheme.typography.labelMedium,
                     )
                     val stops = p.live?.stopsAway
+                    // How far from home, as the web says it; the server works the distance out.
+                    val away = p.location?.homeKm?.takeIf { !p.delivered }?.let { stringResource(R.string.w_parcels_away, formatDistance(it, locale)) }
+                    val expected = expectedText(expectedOf(p.expectedDays, p.expectedFrom, p.expectedTo, LocalDate.now(zone), zone, locale))
                     val text = when {
                         p.delivered -> formatDateTime(p.deliveredAt, zone, locale) ?: "—"
-                        stops != null -> stopsAway(stops)
-                        else -> expectedText(expectedOf(p.expectedDays, p.expectedFrom, p.expectedTo, LocalDate.now(zone), zone, locale))
-                            ?: stringResource(R.string.w_parcels_pending)
+                        stops != null -> listOfNotNull(stopsAway(stops), away).joinToString(" · ")
+                        expected != null -> listOfNotNull(expected, away).joinToString(" · ")
+                        away != null -> stringResource(R.string.w_parcels_pendingAway, away)
+                        else -> stringResource(R.string.w_parcels_pending)
                     }
                     Text(text, style = MaterialTheme.typography.titleMedium)
                 }

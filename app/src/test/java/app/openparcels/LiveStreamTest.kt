@@ -32,5 +32,7 @@ class LiveStreamTest {
         assertNull(LiveStream.position("{\"parcel_id\":\"p1\",\"latitude\":null,\"longitude\":11.5}"))
         val fast = LiveStream.position("{\"parcel_id\":\"p1\",\"latitude\":48.1,\"longitude\":11.5,\"position_at\":null,\"stops_away\":4,\"speed_kmh\":95}")
         assertEquals(95, fast?.speedKmh)
+        val near = LiveStream.position("{\"parcel_id\":\"p1\",\"latitude\":48.1,\"longitude\":11.5,\"home_km\":0.68}")
+        assertEquals(0.68, near?.homeKm)
     }
 }

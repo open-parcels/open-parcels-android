@@ -312,6 +312,7 @@ class Repository(
         val moved = parcel.copy(
             live = live.copy(latitude = position.latitude, longitude = position.longitude, stopsAway = position.stopsAway ?: live.stopsAway, speedKmh = position.speedKmh),
             courierTrack = (parcel.courierTrack + point).takeLast(MAX_TRACK_POINTS),
+            location = Place(position.latitude, position.longitude, "courier", "exact", at = position.at, homeKm = position.homeKm),
         )
         dao.upsertParcels(listOf(moved.toRow(full = row.full)))
     }

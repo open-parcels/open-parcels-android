@@ -16,11 +16,16 @@ import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.layout.layout
 import kotlinx.coroutines.Job
 import coil3.network.HttpException
+import coil3.request.ImageRequest
+import coil3.size.Size
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.launch
 import kotlin.math.pow
@@ -172,8 +177,15 @@ private val FullscreenIcon: ImageVector by lazy {
     }
 }
 
-/** How far past the tiles' own deepest level the map still zooms in (the tiles drawn larger). */
-private const val OVERZOOM = 2
+/**
+ * How far past the tiles' own deepest level the map still zooms in (the tiles drawn larger).
+ * One level (2x): at 4x, the coarser tiles underneath grow past what a tablet's GPU draws in one
+ * piece and the map showed holes.
+ */
+private const val OVERZOOM = 1
+
+/** The largest a tile is drawn, in pixels; a coarser layer beyond it is left out. */
+private const val MAX_TILE_PX = 2048.0
 
 /** One step of the zoom buttons: half a level, finer than the tile levels. */
 private const val ZOOM_STEP = 0.5
@@ -206,12 +218,16 @@ private fun MapView(
         val startZoom = remember(points, wPx) { fitZoom(points, wPx / density.density, hPx / density.density, maxZoom).toDouble() }
         val startLat = if (points.isEmpty()) 51.0 else (points.maxOf { it.first } + points.minOf { it.first }) / 2
         val startLon = if (points.isEmpty()) 10.0 else (points.maxOf { it.second } + points.minOf { it.second }) / 2
-        val topZoom = (maxZoom + OVERZOOM).toDouble()
         // The deepest level the tile server really answers; starts at what the style says.
         var deepest by remember(tileBase, maxZoom) { mutableIntStateOf(maxZoom) }
+        // Never more than two levels past tiles that exist: further, they are drawn too large.
+        val topZoom = (deepest + OVERZOOM).toDouble()
+        // The pinch handler outlives compositions: it reads the limit through this.
+        val currentTop by rememberUpdatedState(topZoom)
         var u by remember(points) { mutableDoubleStateOf(worldX(startLon, 0)) }
         var v by remember(points) { mutableDoubleStateOf(worldY(startLat, 0)) }
         var zoom by remember(points) { mutableDoubleStateOf(startZoom) }
+        LaunchedEffect(topZoom) { if (zoom > topZoom) zoom = topZoom }
         val scope = rememberCoroutineScope()
         var zoomJob by remember { mutableStateOf<Job?>(null) }
         fun zoomTo(target: Double) {
@@ -234,7 +250,7 @@ private fun MapView(
                     // The point under the fingers stays under them while pinching.
                     val cu = u + (centroid.x - wPx / 2) / before
                     val cv = v + (centroid.y - hPx / 2) / before
-                    zoom = (zoom + log2(gestureZoom.toDouble())).coerceIn(1.0, topZoom)
+                    zoom = (zoom + log2(gestureZoom.toDouble())).coerceIn(1.0, currentTop)
                     val after = scale * 2.0.pow(zoom)
                     u = cu - (centroid.x - pan.x - wPx / 2) / after
                     v = (cv - (centroid.y - pan.y - hPx / 2) / after).coerceIn(0.0, TILE)
@@ -246,7 +262,8 @@ private fun MapView(
                 // The level below is drawn first: while a tile loads, or where the deepest level
                 // has none, the coarser one shows instead of an empty square.
                 val level = floor(zoom).toInt().coerceIn(1, deepest)
-                for (z in listOf(level - 1, level).filter { it >= 1 }) {
+                val tilePxAt = { z: Int -> k * TILE / (1 shl z) }
+                for (z in listOf(level - 1, level).filter { it >= 1 && (it == level || tilePxAt(it) <= MAX_TILE_PX) }) {
                     TileLayer(tileBase, z, u, v, k, wPx, hPx) { refused ->
                         // A style that claims deeper tiles than its server gives: stop above them.
                         if (refused <= deepest && refused > 1) deepest = refused - 1
@@ -334,6 +351,7 @@ private fun TileLayer(tileBase: String, z: Int, u: Double, v: Double, k: Double,
     val left = u * n / TILE - wPx / 2 / tilePx
     val top = v * n / TILE - hPx / 2 / tilePx
     val density = LocalDensity.current
+    val context = LocalContext.current
     val sizeDp = with(density) { (tilePx.toFloat() + 1f).toDp() }
     for (ty in max(0, floor(top).toInt())..min(n - 1, floor(top + hPx / tilePx).toInt())) {
         for (tx in floor(left).toInt()..floor(left + wPx / tilePx).toInt()) {
@@ -341,11 +359,14 @@ private fun TileLayer(tileBase: String, z: Int, u: Double, v: Double, k: Double,
             val px = ((tx - left) * tilePx).roundToInt()
             val py = ((ty - top) * tilePx).roundToInt()
             AsyncImage(
-                model = "$tileBase/$z/$wrapped/$ty",
+                // Decoded at the tile's own 256 px: zoomed far in, a tile is drawn thousands of
+                // pixels wide, and decoding it at that size runs out of memory and shows nothing.
+                model = ImageRequest.Builder(context).data("$tileBase/$z/$wrapped/$ty").size(Size.ORIGINAL).build(),
                 contentDescription = null,
                 contentScale = ContentScale.FillBounds,
-                // Only an answer counts as "no tiles here", never a lost connection.
-                onError = { if (it.result.throwable is HttpException) onRefused(z) },
+                // Only a refusal (4xx) counts as "no tiles here", never a lost connection.
+                // A server error (a restart, an overloaded upstream) says nothing about the level.
+                onError = { (it.result.throwable as? HttpException)?.response?.code?.let { code -> if (code in 400..499) onRefused(z) } },
                 modifier = Modifier.offset { IntOffset(px, py) }.size(sizeDp),
             )
         }
