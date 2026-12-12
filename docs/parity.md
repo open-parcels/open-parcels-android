@@ -103,8 +103,8 @@ integrations). Readers and anonymous access see write controls disabled with a o
 | Inbox readers (which providers read the inbox) | ❌ not shown yet |
 | Notifications: list, enable, test, add/edit with settings, secret, rules (events, directions, connections, digest, language, quiet hours), remove | ✅ |
 | Carrier plugins: installed (auto-update, update, roll back, uninstall), available verified/community, consent screen, install from URL, from file | ✅ |
-| Themes: list with previews, carrier theme switches | ✅ a chosen theme sets the app's accent colours |
-| Full web theme styling (fonts, CSS) | ❌ the app stays Material 3; only the accent follows |
+| Themes: list with previews, carrier theme switches | ✅ a chosen theme colours the whole app from its tokens (background, panels, text, accent, status, map), with its corner radius |
+| Full web theme styling (fonts, CSS) | ✅ tokens and bundled fonts; ❌ a theme's own stylesheet (`css`), which only a browser can apply |
 
 ## Admin (`admin/`, `settings/`)
 

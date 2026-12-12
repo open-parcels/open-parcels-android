@@ -352,11 +352,12 @@ private fun ParcelMap(app: App, p: Parcel, mapHeight: Dp = 260.dp) {
     val home = remember(settingsJson) { settingsJson?.let { runCatching { ApiJson.decodeFromString(AppSettings.serializer(), it) }.getOrNull()?.home } }
     val c = MaterialTheme.colorScheme
     val markers = buildList {
-        home?.let { add(MapMarker(it.latitude, it.longitude, c.secondary, Icons.Filled.Home, stringResource(R.string.w_map_home))) }
+        val mapColors = LocalMapColors.current
+        home?.let { add(MapMarker(it.latitude, it.longitude, mapColors?.home ?: c.secondary, Icons.Filled.Home, stringResource(R.string.w_map_home))) }
         p.location?.let { add(MapMarker(it.latitude, it.longitude, parcelLook(p.status).content, Icons.Filled.LocationOn, it.name)) }
         val live = p.live
         if (live?.latitude != null && live.longitude != null && live.state != "ended") {
-            add(MapMarker(live.latitude, live.longitude, c.primary, Icons.Filled.Person, stringResource(R.string.w_map_courier)))
+            add(MapMarker(live.latitude, live.longitude, mapColors?.courier ?: c.primary, Icons.Filled.Person, stringResource(R.string.w_map_courier)))
         }
     }
     if (markers.isEmpty() || layers == null) return

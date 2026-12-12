@@ -298,7 +298,7 @@ private fun CarrierThemeSwitches(app: App) {
     }
 }
 
-/** The server's themes with previews; choosing one gives this app its accent colours. */
+/** The server's themes with previews; choosing one gives this app its colours, corners and fonts. */
 @Composable
 private fun ThemesList(app: App) {
     val themes = rememberRemote(app, "themes", "api/v1/themes")
@@ -306,7 +306,7 @@ private fun ThemesList(app: App) {
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.theme_system), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            androidx.compose.material3.RadioButton(chosen == null, { chosen = null; AppTheme.choose(app, null, null, null) })
+            androidx.compose.material3.RadioButton(chosen == null, { chosen = null; AppTheme.choose(app, null) })
         }
     }
     themes.data.list().forEach { t ->
@@ -320,7 +320,7 @@ private fun ThemesList(app: App) {
                     }
                     androidx.compose.material3.RadioButton(chosen == id, {
                         chosen = id
-                        AppTheme.choose(app, id, t.obj("light").str("accent"), t.obj("dark").str("accent"))
+                        AppTheme.choose(app, t as? kotlinx.serialization.json.JsonObject)
                     })
                 }
                 t.str("preview")?.let { p ->

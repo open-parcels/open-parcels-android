@@ -271,7 +271,7 @@ private fun MapView(
                 }
             }
             if (route.size > 1) {
-                val color = MaterialTheme.colorScheme.primary
+                val color = LocalMapColors.current?.route ?: MaterialTheme.colorScheme.primary
                 Canvas(Modifier.fillMaxSize()) {
                     val pts = route.map { (la, lo) -> Offset(sx(lo), sy(la)) }
                     for (i in 1 until pts.size) {

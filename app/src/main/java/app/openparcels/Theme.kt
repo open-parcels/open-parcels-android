@@ -11,12 +11,11 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 
 // Indigo with an amber accent, for Android 11 (no Material You).
 private val Light = lightColorScheme(
@@ -43,12 +42,15 @@ val LocalStatusColors = staticCompositionLocalOf {
 }
 
 /**
- * The web theme chosen in the app (Integrations → Themes): its accent colours replace the
- * primary colours; none means Material You (Android 12+) or the built-in scheme.
+ * The web theme chosen in the app (Integrations → Themes): its design tokens (the web UI's CSS
+ * variables) colour the app, set its corners and, when the theme bundles them, its fonts; none
+ * means Material You (Android 12+) or the built-in scheme.
  */
 object AppTheme {
-    private val accents = kotlinx.coroutines.flow.MutableStateFlow<Pair<Color?, Color?>?>(null)
-    val state: kotlinx.coroutines.flow.StateFlow<Pair<Color?, Color?>?> = accents
+    private val chosenLook = kotlinx.coroutines.flow.MutableStateFlow<ThemeLook?>(null)
+    val state: kotlinx.coroutines.flow.StateFlow<ThemeLook?> = chosenLook
+    private val chosenFonts = kotlinx.coroutines.flow.MutableStateFlow<androidx.compose.ui.text.font.FontFamily?>(null)
+    val fonts: kotlinx.coroutines.flow.StateFlow<androidx.compose.ui.text.font.FontFamily?> = chosenFonts
 
     private fun prefs(context: android.content.Context) = App.prefs(context)
 
@@ -56,13 +58,35 @@ object AppTheme {
 
     fun load(context: android.content.Context) {
         val p = prefs(context)
-        if (p.getString("theme", null) == null) return
-        accents.value = parseCss(p.getString("theme_light", null)) to parseCss(p.getString("theme_dark", null))
+        val id = p.getString("theme", null) ?: return
+        val json = p.getString("theme_json", null)
+        chosenLook.value = if (json != null) {
+            runCatching { ThemeLook.of(ApiJson.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject) }.getOrNull()
+        } else {
+            // Chosen before the app read whole themes: only the accents were kept.
+            ThemeLook(
+                p.getString("theme_light", null)?.let { mapOf("accent" to it) },
+                p.getString("theme_dark", null)?.let { mapOf("accent" to it) },
+                null,
+            )
+        }
+        chosenFonts.value = ThemeFonts.cached(context, id)
     }
 
-    fun choose(context: android.content.Context, id: String?, light: String?, dark: String?) {
-        prefs(context).edit { putString("theme", id); putString("theme_light", light); putString("theme_dark", dark) }
-        accents.value = if (id == null) null else parseCss(light) to parseCss(dark)
+    /** Wears [theme] (one entry of `GET /api/v1/themes`), or the system look for null. */
+    fun choose(app: App, theme: kotlinx.serialization.json.JsonObject?) {
+        val id = theme?.str("id")
+        prefs(app).edit {
+            putString("theme", id)
+            putString("theme_json", theme?.toString())
+            remove("theme_light")
+            remove("theme_dark")
+        }
+        chosenLook.value = theme?.let { ThemeLook.of(it) }
+        chosenFonts.value = null
+        if (theme != null && id != null) {
+            app.scope.launch { chosenFonts.value = ThemeFonts.fetch(app, id, theme) }
+        }
     }
 
     /** `#rgb`, `#rrggbb` or `#rrggbbaa`; anything else (a CSS function) is ignored. */
@@ -81,27 +105,28 @@ object AppTheme {
 
 @Composable
 fun OpenParcelsTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+    val look by AppTheme.state.collectAsState()
+    val fonts by AppTheme.fonts.collectAsState()
+    // A theme with one variant decides light or dark, as on the web.
+    val dark = look?.fixedDark() ?: isSystemInDarkTheme()
     val context = LocalContext.current
     val base = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         dark -> Dark
         else -> Light
     }
-    val accent by AppTheme.state.collectAsState()
-    val chosen = accent?.let { if (dark) it.second ?: it.first else it.first }
-    val scheme = if (chosen == null) base else base.copy(
-        primary = chosen,
-        onPrimary = if (chosen.luminance() > 0.5f) Color.Black else Color.White,
-        primaryContainer = chosen.copy(alpha = 0.25f).compositeOver(base.surface),
-        onPrimaryContainer = base.onSurface,
-    )
-    val status = if (dark) {
+    val baseStatus = if (dark) {
         StatusColors(Color(0xFF1E4D20), Color(0xFFB8F0B4), Color(0xFF5A4300), Color(0xFFFFE08A))
     } else {
         StatusColors(Color(0xFFC8F0C8), Color(0xFF0B3D0B), Color(0xFFFFE08A), Color(0xFF3D2E00))
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalStatusColors provides status) {
-        MaterialTheme(colorScheme = scheme, content = content)
+    val tokens = look?.variant(dark)
+    val scheme = if (tokens == null) base else themedScheme(base, tokens)
+    val status = if (tokens == null) baseStatus else themedStatus(baseStatus, tokens, scheme)
+    val mapColors = tokens?.let { themedMapColors(it, scheme) }
+    val shapes = look?.radiusDp?.let { themedShapes(androidx.compose.material3.Shapes(), it) } ?: androidx.compose.material3.Shapes()
+    val typography = fonts?.let { withFont(androidx.compose.material3.Typography(), it) } ?: androidx.compose.material3.Typography()
+    androidx.compose.runtime.CompositionLocalProvider(LocalStatusColors provides status, LocalMapColors provides mapColors) {
+        MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography, content = content)
     }
 }
