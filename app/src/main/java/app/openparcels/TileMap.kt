@@ -1,6 +1,27 @@
 package app.openparcels
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledTonalIconToggleButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.layout.layout
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlin.math.pow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,7 +55,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -150,6 +170,23 @@ private val FullscreenIcon: ImageVector by lazy {
     }
 }
 
+/** How far past the tiles' own deepest level the map still zooms in (the tiles drawn larger). */
+private const val OVERZOOM = 2
+
+/** One step of the zoom buttons: half a level, finer than the tile levels. */
+private const val ZOOM_STEP = 0.5
+
+private val ZoomInIcon: ImageVector by lazy {
+    ImageVector.Builder("ZoomIn", 24.dp, 24.dp, 24f, 24f).addPath(
+        addPathNodes(
+            "M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 " +
+                "5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14" +
+                "C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14zM12,10h-2v2H9v-2H7V9h2V7h1v2h2v1z",
+        ),
+        fill = SolidColor(Color.Black),
+    ).build()
+}
+
 @Composable
 private fun MapView(
     tileBase: String?,
@@ -164,73 +201,63 @@ private fun MapView(
         val wPx = constraints.maxWidth.toDouble()
         val hPx = constraints.maxHeight.toDouble()
         val points = markers.map { it.lat to it.lon } + route
-        val startZoom = remember(points, wPx) { fitZoom(points, wPx / density.density, hPx / density.density, maxZoom) }
-        var zoom by remember(points) { mutableIntStateOf(startZoom) }
+        val startZoom = remember(points, wPx) { fitZoom(points, wPx / density.density, hPx / density.density, maxZoom).toDouble() }
         val startLat = if (points.isEmpty()) 51.0 else (points.maxOf { it.first } + points.minOf { it.first }) / 2
         val startLon = if (points.isEmpty()) 10.0 else (points.maxOf { it.second } + points.minOf { it.second }) / 2
-        var lat by remember(points) { mutableDoubleStateOf(startLat) }
-        var lon by remember(points) { mutableDoubleStateOf(startLon) }
-        // Tiles are drawn at 256 dp-ish: one tile pixel is one dp.
+        val topZoom = (maxZoom + OVERZOOM).toDouble()
+        var u by remember(points) { mutableDoubleStateOf(worldX(startLon, 0)) }
+        var v by remember(points) { mutableDoubleStateOf(worldY(startLat, 0)) }
+        var zoom by remember(points) { mutableDoubleStateOf(startZoom) }
+        val scope = rememberCoroutineScope()
+        var zoomJob by remember { mutableStateOf<Job?>(null) }
+        fun zoomTo(target: Double) {
+            zoomJob?.cancel()
+            zoomJob = scope.launch {
+                animate(zoom.toFloat(), target.coerceIn(1.0, topZoom).toFloat(), animationSpec = tween(250)) { value, _ -> zoom = value.toDouble() }
+            }
+        }
         val scale = density.density.toDouble()
-        val cx = worldX(lon, zoom)
-        val cy = worldY(lat, zoom)
-        val left = cx - wPx / scale / 2
-        val top = cy - hPx / scale / 2
-        val n = 1 shl zoom
+        // Screen pixels per zoom-0 world pixel.
+        val k = scale * 2.0.pow(zoom)
+        fun sx(lon: Double) = ((worldX(lon, 0) - u) * k + wPx / 2).toFloat()
+        fun sy(lat: Double) = ((worldY(lat, 0) - v) * k + hPx / 2).toFloat()
 
         Box(
-            Modifier.fillMaxSize().pointerInput(zoom) {
-                // The gesture reports small steps: collect them until they make a zoom level.
-                var pinch = 1f
-                detectTransformGestures { _, pan, gestureZoom, _ ->
-                    pinch *= gestureZoom
-                    val x = worldX(lon, zoom) - pan.x / scale
-                    val y = (worldY(lat, zoom) - pan.y / scale).coerceIn(0.0, TILE * n)
-                    lon = lonOf(x, zoom).let { ((it + 540) % 360) - 180 }
-                    lat = latOf(y, zoom)
-                    if (pinch > 1.6f && zoom < maxZoom) {
-                        pinch = 1f
-                        zoom++
-                    } else if (pinch < 0.6f && zoom > 1) {
-                        pinch = 1f
-                        zoom--
-                    }
+            Modifier.fillMaxSize().pointerInput(points) {
+                detectTransformGestures { centroid, pan, gestureZoom, _ ->
+                    zoomJob?.cancel()
+                    val before = scale * 2.0.pow(zoom)
+                    // The point under the fingers stays under them while pinching.
+                    val cu = u + (centroid.x - wPx / 2) / before
+                    val cv = v + (centroid.y - hPx / 2) / before
+                    zoom = (zoom + log2(gestureZoom.toDouble())).coerceIn(1.0, topZoom)
+                    val after = scale * 2.0.pow(zoom)
+                    u = cu - (centroid.x - pan.x - wPx / 2) / after
+                    v = (cv - (centroid.y - pan.y - hPx / 2) / after).coerceIn(0.0, TILE)
+                    u = ((u % TILE) + TILE) % TILE
                 }
             },
         ) {
             if (tileBase != null) {
-                val x0 = floor(left / TILE).toInt()
-                val y0 = floor(top / TILE).toInt()
-                val x1 = floor((left + wPx / scale) / TILE).toInt()
-                val y1 = floor((top + hPx / scale) / TILE).toInt()
-                for (ty in max(0, y0)..min(n - 1, y1)) {
-                    for (tx in x0..x1) {
-                        val wrapped = ((tx % n) + n) % n
-                        val px = ((tx * TILE - left) * scale).roundToInt()
-                        val py = ((ty * TILE - top) * scale).roundToInt()
-                        AsyncImage(
-                            model = "$tileBase/$zoom/$wrapped/$ty",
-                            contentDescription = null,
-                            contentScale = ContentScale.FillBounds,
-                            modifier = Modifier.offset { IntOffset(px, py) }.size((TILE).dp),
-                        )
-                    }
+                // The level below is drawn first: while a tile loads, or where the deepest level
+                // has none, the coarser one shows instead of an empty square.
+                val level = floor(zoom).toInt().coerceIn(1, maxZoom)
+                for (z in listOf(level - 1, level).filter { it >= 1 }) {
+                    TileLayer(tileBase, z, u, v, k, wPx, hPx)
                 }
             }
             if (route.size > 1) {
                 val color = MaterialTheme.colorScheme.primary
                 Canvas(Modifier.fillMaxSize()) {
-                    val pts = route.map { (la, lo) ->
-                        Offset(((worldX(lo, zoom) - left) * scale).toFloat(), ((worldY(la, zoom) - top) * scale).toFloat())
-                    }
+                    val pts = route.map { (la, lo) -> Offset(sx(lo), sy(la)) }
                     for (i in 1 until pts.size) {
                         drawLine(color, pts[i - 1], pts[i], strokeWidth = 4.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 10f)))
                     }
                 }
             }
             markers.forEach { m ->
-                val px = ((worldX(m.lon, zoom) - left) * scale).roundToInt()
-                val py = ((worldY(m.lat, zoom) - top) * scale).roundToInt()
+                val px = sx(m.lon).roundToInt()
+                val py = sy(m.lat).roundToInt()
                 // A 30 dp dot inside a 48 dp touch target.
                 val target = 48.dp
                 val half = with(density) { (target / 2).roundToPx() }
@@ -248,19 +275,70 @@ private fun MapView(
                 }
             }
         }
-        // Zoom buttons top-left: the bottom-right corner may be covered by a floating window.
-        Column(Modifier.align(Alignment.TopStart).padding(8.dp)) {
-            FilledTonalIconButton({ if (zoom < maxZoom) zoom++ }) { Icon(Icons.Filled.Add, stringResource(R.string.zoom_in)) }
-            val out = stringResource(R.string.zoom_out)
-            FilledTonalIconButton({ if (zoom > 1) zoom-- }, Modifier.semantics { contentDescription = out }) {
-                Text("–", style = MaterialTheme.typography.titleLarge)
+        // Zoom controls top-left: the bottom-right corner may be covered by a floating window.
+        var open by rememberSaveable { mutableStateOf(false) }
+        Column(Modifier.align(Alignment.TopStart).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val zoomText = stringResource(R.string.zoom_slider)
+            FilledTonalIconToggleButton(open, { open = it }) { Icon(ZoomInIcon, zoomText) }
+            AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.padding(top = 4.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        IconButton({ zoomTo(zoom + ZOOM_STEP) }) { Icon(Icons.Filled.Add, stringResource(R.string.zoom_in)) }
+                        // A horizontal slider turned upright: top is closer.
+                        Slider(
+                            zoom.toFloat(), { zoomJob?.cancel(); zoom = it.toDouble() },
+                            valueRange = 1f..topZoom.toFloat(),
+                            modifier = Modifier.semantics { contentDescription = zoomText }.upright().width(160.dp).height(40.dp),
+                        )
+                        val out = stringResource(R.string.zoom_out)
+                        IconButton({ zoomTo(zoom - ZOOM_STEP) }, Modifier.semantics { contentDescription = out }) {
+                            Text("–", style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                }
             }
-            FilledTonalIconButton({ zoom = startZoom; lat = startLat; lon = startLon }) { Icon(Icons.Filled.Home, stringResource(R.string.zoom_reset)) }
+            Spacer(Modifier.height(4.dp))
+            FilledTonalIconButton({
+                zoomJob?.cancel()
+                u = worldX(startLon, 0); v = worldY(startLat, 0); zoomTo(startZoom)
+            }) { Icon(Icons.Filled.Home, stringResource(R.string.zoom_reset)) }
         }
         if (attribution != null) {
             Surface(color = Color.White.copy(alpha = 0.75f), modifier = Modifier.align(Alignment.BottomStart)) {
                 Text(attribution, color = Color.Black, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp))
             }
+        }
+    }
+}
+
+/** A horizontal component laid out and drawn turned 90° counter-clockwise. */
+private fun Modifier.upright(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0, maxWidth = constraints.maxHeight, maxHeight = constraints.maxWidth))
+    layout(placeable.height, placeable.width) {
+        placeable.placeWithLayer(-(placeable.width - placeable.height) / 2, (placeable.width - placeable.height) / 2) { rotationZ = -90f }
+    }
+}
+
+/** The tiles of level [z] that cover the view, drawn [k] screen pixels per zoom-0 world pixel. */
+@Composable
+private fun TileLayer(tileBase: String, z: Int, u: Double, v: Double, k: Double, wPx: Double, hPx: Double) {
+    val n = 1 shl z
+    val tilePx = k * TILE / n
+    val left = u * n / TILE - wPx / 2 / tilePx
+    val top = v * n / TILE - hPx / 2 / tilePx
+    val density = LocalDensity.current
+    val sizeDp = with(density) { (tilePx.toFloat() + 1f).toDp() }
+    for (ty in max(0, floor(top).toInt())..min(n - 1, floor(top + hPx / tilePx).toInt())) {
+        for (tx in floor(left).toInt()..floor(left + wPx / tilePx).toInt()) {
+            val wrapped = ((tx % n) + n) % n
+            val px = ((tx - left) * tilePx).roundToInt()
+            val py = ((ty - top) * tilePx).roundToInt()
+            AsyncImage(
+                model = "$tileBase/$z/$wrapped/$ty",
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.offset { IntOffset(px, py) }.size(sizeDp),
+            )
         }
     }
 }

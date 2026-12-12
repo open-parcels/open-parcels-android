@@ -147,6 +147,7 @@
     <string name="load_failed">Konnte das nicht vom Server laden. Die gespeicherte Kopie wird gezeigt, falls vorhanden.</string>
     <string name="retry">Erneut versuchen</string>
     <string name="zoom_in">Vergrößern</string>
+    <string name="zoom_slider">Zoom</string>
     <string name="zoom_out">Verkleinern</string>
     <string name="zoom_reset">Alles zeigen</string>
     <string name="map_fullscreen">Vollbild</string>
