@@ -47,6 +47,8 @@ data class HistoryEvent(
     /** km from home and km/h from the scan before, worked out by the server. */
     @SerialName("home_km") val homeKm: Double? = null,
     @SerialName("speed_kmh") val speedKmh: Int? = null,
+    /** The connection whose source reported this scan (decision record 0008); null for old scans. */
+    val provider: String? = null,
 )
 
 @Serializable
@@ -60,6 +62,8 @@ data class TimelineEntry(
     @SerialName("stops_away") val stopsAway: Int? = null,
     /** `tracking`: straight-line km from the scan before with coordinates; null under 1 km. */
     @SerialName("distance_km") val distanceKm: Double? = null,
+    /** `tracking`: the connection whose source reported the scan; null when not known. */
+    val provider: String? = null,
 )
 
 @Serializable
@@ -104,6 +108,13 @@ data class ParcelConnection(
     val role: String,
     @SerialName("read_by") val readBy: String? = null,
     @SerialName("last_seen_at") val lastSeenAt: String = "",
+    /** Tracking sources (decision record 0008): unticked, so not asked about this parcel. */
+    val ignored: Boolean = false,
+    /** What the source last said: `found`, `empty`, `not_found`, or null before it answered. */
+    val answer: String? = null,
+    @SerialName("answered_at") val answeredAt: String? = null,
+    /** The source whose status and dates count; the others only add scans it lacks. */
+    val lead: Boolean = false,
 )
 
 @Serializable

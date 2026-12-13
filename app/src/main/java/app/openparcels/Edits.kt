@@ -49,7 +49,6 @@ sealed interface Change {
     data class AddParcel(
         override val target: String,
         val trackingNumber: String,
-        val carrier: String?,
         val label: String?,
     ) : Change
 }
@@ -71,7 +70,6 @@ fun requestBody(change: Change): String = kotlinx.serialization.json.buildJsonOb
         is Change.DeleteParcel, is Change.DeleteOrder -> Unit
         is Change.AddParcel -> {
             put("tracking_number", kotlinx.serialization.json.JsonPrimitive(change.trackingNumber))
-            change.carrier?.let { put("carrier", kotlinx.serialization.json.JsonPrimitive(it)) }
             putNullable("label", change.label)
         }
     }
@@ -107,7 +105,7 @@ fun defaultParcelName(p: Parcel, labelMode: String): String =
 /** A parcel shown until the server has it: only what the user typed. */
 fun placeholderParcel(add: Change.AddParcel, now: Instant = Instant.now()) = Parcel(
     id = add.target,
-    carrier = add.carrier.orEmpty(),
+    carrier = "",
     trackingNumber = add.trackingNumber,
     status = "registered",
     label = add.label,

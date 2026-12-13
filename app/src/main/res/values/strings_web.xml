@@ -125,8 +125,6 @@
     <string name="w_parcels_adding">Adding…</string>
     <string name="w_parcels_trackingNumber">Tracking number</string>
     <string name="w_parcels_carrier">Carrier</string>
-    <string name="w_parcels_carrierHint">Leave on “Detect” to recognise the carrier from the tracking number.</string>
-    <string name="w_parcels_detectCarrier">Detect from the tracking number</string>
     <string name="w_parcels_labelOptional">Label (optional)</string>
     <string name="w_parcels_setByHand">Set by hand</string>
     <string name="w_parcels_archived">Archived</string>
@@ -201,8 +199,14 @@
     <string name="w_parcels_alsoInOrder">Also in this order</string>
     <string name="w_parcels_parcelNotKnown">Parcel not known yet</string>
     <string name="w_parcels_inAnotherParcel">In another parcel</string>
-    <string name="w_parcels_connections">Connections</string>
-    <string name="w_parcels_noConnections">No connection follows this parcel.</string>
+    <string name="w_parcels_sources">Sources</string>
+    <string name="w_parcels_noSources">No source follows this parcel.</string>
+    <string name="w_parcels_sourcesHint">Every provider that takes the tracking number is asked. Untick one to stop asking it about this parcel; what it reported stays.</string>
+    <string name="w_parcels_askSource">Ask %1$s about this parcel</string>
+    <string name="w_parcels_sourceLeads">leads</string>
+    <string name="w_parcels_sourceLeadsTitle">Its status and dates count; the other sources only add scans it lacks.</string>
+    <string name="w_parcels_sourceNotAsked">not asked</string>
+    <string name="w_parcels_reportedBy">Reported by %1$s</string>
     <string name="w_parcels_readBy">found in an email by</string>
     <string name="w_parcels_seen">, seen %1$s</string>
     <string name="w_parcels_markNotDelivered">Mark not delivered</string>
@@ -230,6 +234,10 @@
     <string name="w_parcels_timeline_kinds_live">Live</string>
     <string name="w_parcels_timeline_kinds_return">Return</string>
     <string name="w_parcels_timeline_kinds_refund">Refund</string>
+    <string name="w_parcels_sourceAnswers_found">found it</string>
+    <string name="w_parcels_sourceAnswers_empty">knows it, nothing to say yet</string>
+    <string name="w_parcels_sourceAnswers_not_found">not found</string>
+    <string name="w_parcels_sourceAnswers_pending">not answered yet</string>
     <string name="w_connections_title">Sources</string>
     <string name="w_connections_add">Add a connection</string>
     <string name="w_connections_empty">No connections yet. Add a carrier account, a shop or an inbox.</string>
@@ -1007,7 +1015,7 @@
     <string name="w_errors_byCode_invalid_request">The request is invalid.</string>
     <string name="w_errors_byCode_internal">Something went wrong on the server.</string>
     <string name="w_errors_byCode_invalid_range">Use a range that ends after it starts and spans at most 400 days.</string>
-    <string name="w_errors_byCode_carrier_not_detected">The carrier could not be detected from this tracking number. Choose one, or add a fallback service (Universal lookup, 17TRACK).</string>
+    <string name="w_errors_byCode_carrier_not_detected">No installed provider takes this tracking number. Install the carrier\'s provider, or add a lookup service (Universal lookup, 17TRACK).</string>
     <string name="w_errors_byCode_duplicate">This parcel is already tracked.</string>
     <string name="w_errors_byCode_backup_failed">The backup failed: %1$s</string>
     <string name="w_errors_byCode_delete_backup_failed">Nothing was deleted: the backup before deleting failed. %1$s</string>

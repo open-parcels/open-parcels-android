@@ -21,8 +21,8 @@ class EditsTest {
         assertEquals("""{"manual_status":"delivered"}""", requestBody(Change.ParcelManualStatus("p1", "delivered")))
         assertEquals("""{"archived":false}""", requestBody(Change.OrderArchived("o1", false)))
         assertEquals(
-            """{"tracking_number":"AB1234","carrier":"dhl","label":null}""",
-            requestBody(Change.AddParcel("local-1", "AB1234", "dhl", null)),
+            """{"tracking_number":"AB1234","label":null}""",
+            requestBody(Change.AddParcel("local-1", "AB1234", null)),
         )
     }
 
@@ -44,7 +44,7 @@ class EditsTest {
     fun queueOverlaysAFetchedList() {
         val queue = listOf(
             Change.ParcelLabel("p1", "Boots"),
-            Change.AddParcel("local-9", "ZZ9999", null, "New"),
+            Change.AddParcel("local-9", "ZZ9999", "New"),
             Change.ParcelLabel("local-9", "Newer"),
         )
         val shown = overlayParcels(listOf(parcel), queue)

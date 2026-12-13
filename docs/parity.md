@@ -31,7 +31,7 @@ integrations). Readers and anonymous access see write controls disabled with a o
 | Sort (updated, name, status, expected, carrier) | ✅ |
 | Card: picture or carrier logo/monogram, name, carrier words or carrier · number, ETA / stops away, status badge | ✅ |
 | Table view | ❌ cards fit phones and tablets; same information |
-| Track a parcel (number, carrier or detect, label) | ✅ queued offline |
+| Track a parcel (number, label; no carrier picker, the server asks every provider that takes the number, decision record 0008) | ✅ queued offline |
 | Lookup badge "not found" | ✅ in details ("Carrier lookup") |
 
 ## Parcel detail (`parcels/ParcelDetailPage`)
@@ -43,9 +43,9 @@ integrations). Readers and anonymous access see write controls disabled with a o
 | Check now | ✅ needs the server |
 | Delivery card (expected window / stops away / delivered at) with delivery photo | ✅ |
 | Usual arrival (prediction) | ✅ |
-| Timeline with the web's texts, kinds, locations | ✅ plus status colours/icons and day groups |
+| Timeline with the web's texts, kinds, locations, and each scan's source (`provider`, "Reported by …") | ✅ plus status colours/icons and day groups |
 | Items, "also in this order" | ✅ |
-| Connections (kind, read by, last seen) | ✅ |
+| Sources (0008): tick to ask or stop asking a tracking source (`PATCH …/sources/{connection_id}`), its answer, "leads", kind, read by, last seen | ✅ ticking needs the server and the admin role |
 | Facts (tracking number + copy, carrier says, lookup, pickup point, sender, direction, orders, updated, carrier page) | ✅ |
 | Map: parcel place, live courier, courier track, home | ✅ server tiles, disk-cached |
 

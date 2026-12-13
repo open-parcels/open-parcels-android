@@ -33,6 +33,27 @@ class MappingTest {
     }
 
     @Test
+    fun sourcesAndScanProviders() {
+        // Decision record 0008: every source with its tick, answer and lead; scans name their source.
+        val json = """
+            {"id":"p","carrier":"","tracking_number":"1","status":"in_transit",
+             "connections":[
+               {"connection_id":"c1","provider":"dhl","label":"DHL","kind":"tracking","role":"tracking",
+                "last_seen_at":"2026-12-09T10:00:00Z","ignored":false,"answer":"found","answered_at":"2026-12-09T10:00:00Z","lead":true},
+               {"connection_id":"c2","provider":"seventeen","label":"17TRACK","kind":"tracking","role":"tracking",
+                "last_seen_at":"2026-12-09T10:00:00Z","ignored":true,"answer":null,"answered_at":null,"lead":false}],
+             "history":[{"timestamp":"2026-12-08T10:00:00Z","status":"in_transit","raw_status":"Old","provider":"seventeen","connection_id":"c2"}],
+             "timeline":[{"at":"2026-12-09T10:00:00Z","kind":"tracking","status":"in_transit","text":"Sorted","provider":"dhl"}]}
+        """.trimIndent()
+        val p = ApiJson.decodeFromString(Parcel.serializer(), json)
+        val (lead, other) = p.connections
+        assertTrue(lead.lead && !lead.ignored && lead.answer == "found")
+        assertTrue(other.ignored && other.answer == null && !other.lead)
+        assertEquals("dhl", timelineOf(p).single().provider)
+        assertEquals("seventeen", timelineOf(p.copy(timeline = emptyList())).single().provider)
+    }
+
+    @Test
     fun parcelViews() {
         val base = Parcel(id = "1", carrier = "dhl", trackingNumber = "1")
         assertTrue(ParcelView.ACTIVE.matches(base))

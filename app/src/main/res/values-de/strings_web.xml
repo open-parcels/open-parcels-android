@@ -125,8 +125,6 @@
     <string name="w_parcels_adding">Wird hinzugefügt…</string>
     <string name="w_parcels_trackingNumber">Sendungsnummer</string>
     <string name="w_parcels_carrier">Paketdienst</string>
-    <string name="w_parcels_carrierHint">Auf „Erkennen“ lassen, um den Paketdienst an der Sendungsnummer zu erkennen.</string>
-    <string name="w_parcels_detectCarrier">An der Sendungsnummer erkennen</string>
     <string name="w_parcels_labelOptional">Bezeichnung (optional)</string>
     <string name="w_parcels_setByHand">Von Hand gesetzt</string>
     <string name="w_parcels_archived">Archiviert</string>
@@ -201,8 +199,14 @@
     <string name="w_parcels_alsoInOrder">Auch in dieser Bestellung</string>
     <string name="w_parcels_parcelNotKnown">Paket noch nicht bekannt</string>
     <string name="w_parcels_inAnotherParcel">In einem anderen Paket</string>
-    <string name="w_parcels_connections">Verbindungen</string>
-    <string name="w_parcels_noConnections">Keine Verbindung verfolgt dieses Paket.</string>
+    <string name="w_parcels_sources">Quellen</string>
+    <string name="w_parcels_noSources">Keine Quelle verfolgt dieses Paket.</string>
+    <string name="w_parcels_sourcesHint">Jeder Anbieter, der die Sendungsnummer annimmt, wird gefragt. Entferne den Haken, um einen nicht mehr nach diesem Paket zu fragen; was er gemeldet hat, bleibt.</string>
+    <string name="w_parcels_askSource">%1$s nach diesem Paket fragen</string>
+    <string name="w_parcels_sourceLeads">führt</string>
+    <string name="w_parcels_sourceLeadsTitle">Sein Status und seine Termine zählen; die anderen Quellen ergänzen nur Scans, die ihm fehlen.</string>
+    <string name="w_parcels_sourceNotAsked">wird nicht gefragt</string>
+    <string name="w_parcels_reportedBy">Gemeldet von %1$s</string>
     <string name="w_parcels_readBy">gefunden in einer E-Mail von</string>
     <string name="w_parcels_seen">, gesehen %1$s</string>
     <string name="w_parcels_markNotDelivered">Als nicht zugestellt markieren</string>
@@ -230,6 +234,10 @@
     <string name="w_parcels_timeline_kinds_live">Live</string>
     <string name="w_parcels_timeline_kinds_return">Rücksendung</string>
     <string name="w_parcels_timeline_kinds_refund">Erstattung</string>
+    <string name="w_parcels_sourceAnswers_found">gefunden</string>
+    <string name="w_parcels_sourceAnswers_empty">kennt es, noch nichts zu melden</string>
+    <string name="w_parcels_sourceAnswers_not_found">nicht gefunden</string>
+    <string name="w_parcels_sourceAnswers_pending">noch keine Antwort</string>
     <string name="w_connections_title">Quellen</string>
     <string name="w_connections_add">Verbindung hinzufügen</string>
     <string name="w_connections_empty">Noch keine Verbindungen. Ein Konto bei einem Paketdienst, einen Shop oder ein Postfach hinzufügen.</string>
@@ -1007,7 +1015,7 @@
     <string name="w_errors_byCode_invalid_request">Die Anfrage ist ungültig.</string>
     <string name="w_errors_byCode_internal">Auf dem Server ist etwas schiefgelaufen.</string>
     <string name="w_errors_byCode_invalid_range">Der Zeitraum muss nach seinem Beginn enden und darf höchstens 400 Tage umfassen.</string>
-    <string name="w_errors_byCode_carrier_not_detected">Der Paketdienst ließ sich an dieser Sendungsnummer nicht erkennen. Wähle einen aus oder füge einen Ausweichdienst hinzu (Universal lookup, 17TRACK).</string>
+    <string name="w_errors_byCode_carrier_not_detected">Kein installierter Anbieter nimmt diese Sendungsnummer an. Installiere den Anbieter des Paketdienstes oder füge einen Nachschlagedienst hinzu (Universal lookup, 17TRACK).</string>
     <string name="w_errors_byCode_duplicate">Dieses Paket wird bereits verfolgt.</string>
     <string name="w_errors_byCode_backup_failed">Die Sicherung ist fehlgeschlagen: %1$s</string>
     <string name="w_errors_byCode_delete_backup_failed">Nichts wurde gelöscht: Die Sicherung vor dem Löschen ist fehlgeschlagen. %1$s</string>

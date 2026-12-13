@@ -34,6 +34,10 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -209,7 +213,7 @@ private fun LazyListScope.parcelContent(
     if (!p.delivered && p.prediction?.differs == true) item(key = "prediction") { PredictionCard(p.prediction) }
     item(key = "map") { ParcelMap(app, p, if (wideMap) 380.dp else 260.dp) }
     item(key = "items") { ItemsSection(p) }
-    item(key = "connections") { ConnectionsSection(p) }
+    item(key = "sources") { SourcesSection(app, p) }
     item(key = "facts") { Facts(p, onOrder) }
 }
 
@@ -416,7 +420,7 @@ private fun DayHeader(day: LocalDate) {
 
 /** The web's timeline: newest on top, server entries first, else the carrier's raw history. */
 fun timelineOf(p: Parcel): List<TimelineEntry> {
-    val entries = p.timeline.ifEmpty { p.history.map { TimelineEntry(it.timestamp, "tracking", null, it.status, it.rawStatus, it.location) } }
+    val entries = p.timeline.ifEmpty { p.history.map { TimelineEntry(it.timestamp, "tracking", null, it.status, it.rawStatus, it.location, provider = it.provider) } }
     return entries.sortedByDescending { it.at }
 }
 
@@ -453,6 +457,16 @@ private fun EventRow(e: TimelineEntry, newest: Boolean, last: Boolean) {
                     )
                 }
                 Text(formatTime(e.at, zone, Locale.getDefault()).orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // The source that reported the scan, as the web's `timeline-source` (decision record 0008).
+                e.provider?.let { id ->
+                    val name = LocalCarriers.current.name(id)
+                    val reported = stringResource(R.string.w_parcels_reportedBy, name)
+                    Text(
+                        name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { contentDescription = reported },
+                    )
+                }
             }
             e.location?.let {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -495,24 +509,97 @@ fun otherOrderItems(p: Parcel): List<Item> {
     return p.orders.flatMap { it.items }.filter { line -> if (line.parcelId == null) line.title !in own else line.parcelId != p.id }
 }
 
+/** What a tracking source last said, as the web's `answerText`. */
 @Composable
-private fun ConnectionsSection(p: Parcel) {
+private fun sourceAnswerText(c: ParcelConnection): String = stringResource(
+    when {
+        c.ignored -> R.string.w_parcels_sourceNotAsked
+        c.answer == "found" -> R.string.w_parcels_sourceAnswers_found
+        c.answer == "empty" -> R.string.w_parcels_sourceAnswers_empty
+        c.answer == "not_found" -> R.string.w_parcels_sourceAnswers_not_found
+        else -> R.string.w_parcels_sourceAnswers_pending
+    },
+)
+
+/**
+ * Every source of the parcel (decision record 0008), as the web's `Sources`: each tracking provider
+ * that takes its number with a tick to stop or resume asking it about this parcel (online admins
+ * only), and the inboxes, shops and accounts that report it.
+ */
+@Composable
+private fun SourcesSection(app: App, p: Parcel) {
     val carriers = LocalCarriers.current
+    var busy by remember { mutableStateOf(false) }
+    val writer = rememberWriter { busy = false }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SectionTitle(stringResource(R.string.w_parcels_connections))
-        if (p.connections.isEmpty()) Text(stringResource(R.string.w_parcels_noConnections), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        p.connections.forEach { c ->
-            val zone = ZoneId.systemDefault()
-            val readBy = c.readBy?.let { ", " + stringResource(R.string.w_parcels_readBy) + " " + carriers.name(it) }.orEmpty()
-            val seen = formatDateTime(c.lastSeenAt, zone, Locale.getDefault())?.let { stringResource(R.string.w_parcels_seen, it) }.orEmpty()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CarrierTile(c.provider, Modifier.size(32.dp))
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(c.label, style = MaterialTheme.typography.bodyLarge)
-                    Text("${connectionKindLabel(c.kind)}$readBy$seen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SectionTitle(stringResource(R.string.w_parcels_sources))
+        if (p.connections.isEmpty()) {
+            Text(stringResource(R.string.w_parcels_noSources), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@Column
+        }
+        if (p.connections.any { it.kind == "tracking" }) {
+            Text(stringResource(R.string.w_parcels_sourcesHint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        WriteGuard(app) { enabled ->
+            p.connections.forEach { c ->
+                SourceRow(c, carriers, enabled && !busy && !isLocalId(p.id)) { ignored ->
+                    busy = true
+                    writer.run {
+                        try {
+                            app.api.write(
+                                "PATCH", "api/v1/parcels/${p.id}/sources/${c.connectionId}",
+                                """{"ignored":$ignored}""",
+                            )
+                            app.repo.refreshParcel(p.id)
+                        } finally {
+                            busy = false
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(c: ParcelConnection, carriers: CarrierBook, enabled: Boolean, onTick: (ignored: Boolean) -> Unit) {
+    val zone = ZoneId.systemDefault()
+    val facts = if (c.kind == "tracking") {
+        sourceAnswerText(c)
+    } else {
+        connectionKindLabel(c.kind) + c.readBy?.let { ", " + stringResource(R.string.w_parcels_readBy) + " " + carriers.name(it) }.orEmpty()
+    }
+    val seen = formatDateTime(c.lastSeenAt, zone, Locale.getDefault())?.let { stringResource(R.string.w_parcels_seen, it) }.orEmpty()
+    val ask = stringResource(R.string.w_parcels_askSource, c.label)
+    Row(
+        Modifier.fillMaxWidth().alpha(if (c.ignored) 0.6f else 1f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (c.kind == "tracking") {
+            Checkbox(
+                checked = !c.ignored,
+                onCheckedChange = { onTick(!it) },
+                enabled = enabled,
+                modifier = Modifier.semantics { contentDescription = ask },
+            )
+        } else {
+            Spacer(Modifier.width(48.dp))
+        }
+        CarrierTile(c.provider, Modifier.size(32.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(c.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
+                if (c.lead) {
+                    val why = stringResource(R.string.w_parcels_sourceLeadsTitle)
+                    Text(
+                        stringResource(R.string.w_parcels_sourceLeads), style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
+                            .padding(horizontal = 6.dp, vertical = 1.dp).semantics { contentDescription = why },
+                    )
+                }
+            }
+            Text("$facts$seen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
