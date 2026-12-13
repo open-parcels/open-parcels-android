@@ -206,6 +206,10 @@
     <string name="w_parcels_sourceLeads">leads</string>
     <string name="w_parcels_sourceLeadsTitle">Its status and dates count; the other sources only add scans it lacks.</string>
     <string name="w_parcels_sourceNotAsked">not asked</string>
+    <string name="w_parcels_sourceNextAsk">, asks next %1$s</string>
+    <string name="w_parcels_askNow">Ask now</string>
+    <string name="w_parcels_askNowTitle">Ask %1$s about this parcel now, skipping its waiting times</string>
+    <string name="w_parcels_askNowWaiting">%1$s has to wait for the carrier until %2$s.</string>
     <string name="w_parcels_reportedBy">Reported by %1$s</string>
     <string name="w_parcels_readBy">found in an email by</string>
     <string name="w_parcels_seen">, seen %1$s</string>
@@ -1071,6 +1075,7 @@
     <string name="w_errors_reasons_not_found_delivery_photo">There is no delivery photo.</string>
     <string name="w_errors_reasons_not_found_job">The job was not found.</string>
     <string name="w_errors_reasons_not_found_consumer">The consumer was not found.</string>
+    <string name="w_errors_reasons_not_found_provider">The provider is not installed or does not track.</string>
     <string name="w_errors_reasons_invalid_connection_inbox_kind">Inboxes are added with the inbox form.</string>
     <string name="w_errors_reasons_invalid_connection_inbox_fields">The inbox needs a server, a username and a password.</string>
     <string name="w_errors_reasons_invalid_connection_unknown_provider">There is no provider called %1$s.</string>

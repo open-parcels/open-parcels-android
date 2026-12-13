@@ -113,6 +113,8 @@ data class ParcelConnection(
     /** What the source last said: `found`, `empty`, `not_found`, or null before it answered. */
     val answer: String? = null,
     @SerialName("answered_at") val answeredAt: String? = null,
+    /** A ticked tracking source: when it asks about the parcel next; null when unknown. */
+    @SerialName("next_ask_at") val nextAskAt: String? = null,
     /** The source whose status and dates count; the others only add scans it lacks. */
     val lead: Boolean = false,
 )

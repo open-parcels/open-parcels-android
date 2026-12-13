@@ -78,6 +78,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.contentOrNull
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
@@ -530,7 +531,10 @@ private fun sourceAnswerText(c: ParcelConnection): String = stringResource(
 private fun SourcesSection(app: App, p: Parcel) {
     val carriers = LocalCarriers.current
     var busy by remember { mutableStateOf(false) }
+    var waitingNote by remember { mutableStateOf<String?>(null) }
     val writer = rememberWriter { busy = false }
+    val zone = ZoneId.systemDefault()
+    val waitingText = stringResource(R.string.w_parcels_askNowWaiting, "%1\$s", "%2\$s")
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionTitle(stringResource(R.string.w_parcels_sources))
         if (p.connections.isEmpty()) {
@@ -542,7 +546,22 @@ private fun SourcesSection(app: App, p: Parcel) {
         }
         WriteGuard(app) { enabled ->
             p.connections.forEach { c ->
-                SourceRow(c, carriers, enabled && !busy && !isLocalId(p.id)) { ignored ->
+                SourceRow(c, carriers, enabled && !busy && !isLocalId(p.id), onAsk = {
+                    busy = true
+                    waitingNote = null
+                    writer.run {
+                        try {
+                            val r = app.api.write("POST", "api/v1/parcels/${p.id}/sources/${c.connectionId}/ask")
+                            val until = (r as? kotlinx.serialization.json.JsonObject)?.get("deferred_until")
+                                ?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }
+                            waitingNote = until?.let { formatDateTime(it, zone, Locale.getDefault()) }
+                                ?.let { waitingText.format(c.label, it) }
+                            app.repo.refreshParcel(p.id)
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }) { ignored ->
                     busy = true
                     writer.run {
                         try {
@@ -558,11 +577,18 @@ private fun SourcesSection(app: App, p: Parcel) {
                 }
             }
         }
+        waitingNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
 @Composable
-private fun SourceRow(c: ParcelConnection, carriers: CarrierBook, enabled: Boolean, onTick: (ignored: Boolean) -> Unit) {
+private fun SourceRow(
+    c: ParcelConnection,
+    carriers: CarrierBook,
+    enabled: Boolean,
+    onAsk: () -> Unit,
+    onTick: (ignored: Boolean) -> Unit,
+) {
     val zone = ZoneId.systemDefault()
     val facts = if (c.kind == "tracking") {
         sourceAnswerText(c)
@@ -570,7 +596,12 @@ private fun SourceRow(c: ParcelConnection, carriers: CarrierBook, enabled: Boole
         connectionKindLabel(c.kind) + c.readBy?.let { ", " + stringResource(R.string.w_parcels_readBy) + " " + carriers.name(it) }.orEmpty()
     }
     val seen = formatDateTime(c.lastSeenAt, zone, Locale.getDefault())?.let { stringResource(R.string.w_parcels_seen, it) }.orEmpty()
+    // When it asks next, as the web's `nextAskText`.
+    val next = c.nextAskAt?.takeIf { c.kind == "tracking" && !c.ignored }
+        ?.let { formatDateTime(it, zone, Locale.getDefault()) }
+        ?.let { stringResource(R.string.w_parcels_sourceNextAsk, it) }.orEmpty()
     val ask = stringResource(R.string.w_parcels_askSource, c.label)
+    val askNowTitle = stringResource(R.string.w_parcels_askNowTitle, c.label)
     Row(
         Modifier.fillMaxWidth().alpha(if (c.ignored) 0.6f else 1f),
         verticalAlignment = Alignment.CenterVertically,
@@ -599,7 +630,14 @@ private fun SourceRow(c: ParcelConnection, carriers: CarrierBook, enabled: Boole
                     )
                 }
             }
-            Text("$facts$seen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("$facts$next$seen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (c.kind == "tracking" && !c.ignored) {
+            androidx.compose.material3.TextButton(
+                onAsk,
+                enabled = enabled,
+                modifier = Modifier.semantics { contentDescription = askNowTitle },
+            ) { Text(stringResource(R.string.w_parcels_askNow)) }
         }
     }
 }

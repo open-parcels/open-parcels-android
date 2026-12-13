@@ -39,7 +39,7 @@ class MappingTest {
             {"id":"p","carrier":"","tracking_number":"1","status":"in_transit",
              "connections":[
                {"connection_id":"c1","provider":"dhl","label":"DHL","kind":"tracking","role":"tracking",
-                "last_seen_at":"2026-12-09T10:00:00Z","ignored":false,"answer":"found","answered_at":"2026-12-09T10:00:00Z","lead":true},
+                "last_seen_at":"2026-12-09T10:00:00Z","ignored":false,"answer":"found","answered_at":"2026-12-09T10:00:00Z","next_ask_at":"2026-12-09T11:00:00Z","lead":true},
                {"connection_id":"c2","provider":"seventeen","label":"17TRACK","kind":"tracking","role":"tracking",
                 "last_seen_at":"2026-12-09T10:00:00Z","ignored":true,"answer":null,"answered_at":null,"lead":false}],
              "history":[{"timestamp":"2026-12-08T10:00:00Z","status":"in_transit","raw_status":"Old","provider":"seventeen","connection_id":"c2"}],
@@ -49,6 +49,8 @@ class MappingTest {
         val (lead, other) = p.connections
         assertTrue(lead.lead && !lead.ignored && lead.answer == "found")
         assertTrue(other.ignored && other.answer == null && !other.lead)
+        assertEquals("2026-12-09T11:00:00Z", lead.nextAskAt)
+        assertEquals(null, other.nextAskAt)
         assertEquals("dhl", timelineOf(p).single().provider)
         assertEquals("seventeen", timelineOf(p.copy(timeline = emptyList())).single().provider)
     }

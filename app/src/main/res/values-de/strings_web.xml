@@ -206,6 +206,10 @@
     <string name="w_parcels_sourceLeads">führt</string>
     <string name="w_parcels_sourceLeadsTitle">Sein Status und seine Termine zählen; die anderen Quellen ergänzen nur Scans, die ihm fehlen.</string>
     <string name="w_parcels_sourceNotAsked">wird nicht gefragt</string>
+    <string name="w_parcels_sourceNextAsk">, fragt als Nächstes %1$s</string>
+    <string name="w_parcels_askNow">Jetzt fragen</string>
+    <string name="w_parcels_askNowTitle">%1$s jetzt nach dieser Sendung fragen, ohne Wartezeiten</string>
+    <string name="w_parcels_askNowWaiting">%1$s muss bis %2$s warten: eine Pause des Dienstes.</string>
     <string name="w_parcels_reportedBy">Gemeldet von %1$s</string>
     <string name="w_parcels_readBy">gefunden in einer E-Mail von</string>
     <string name="w_parcels_seen">, gesehen %1$s</string>
@@ -1071,6 +1075,7 @@
     <string name="w_errors_reasons_not_found_delivery_photo">Es gibt kein Zustellfoto.</string>
     <string name="w_errors_reasons_not_found_job">Der Auftrag wurde nicht gefunden.</string>
     <string name="w_errors_reasons_not_found_consumer">Der Consumer wurde nicht gefunden.</string>
+    <string name="w_errors_reasons_not_found_provider">Der Provider ist nicht installiert oder verfolgt keine Sendungen.</string>
     <string name="w_errors_reasons_invalid_connection_inbox_kind">Postfächer werden mit dem Postfach-Formular hinzugefügt.</string>
     <string name="w_errors_reasons_invalid_connection_inbox_fields">Das Postfach braucht einen Server, einen Benutzernamen und ein Passwort.</string>
     <string name="w_errors_reasons_invalid_connection_unknown_provider">Es gibt keinen Provider namens %1$s.</string>

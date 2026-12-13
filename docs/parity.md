@@ -45,7 +45,7 @@ integrations). Readers and anonymous access see write controls disabled with a o
 | Usual arrival (prediction) | ✅ |
 | Timeline with the web's texts, kinds, locations, and each scan's source (`provider`, "Reported by …") | ✅ plus status colours/icons and day groups |
 | Items, "also in this order" | ✅ |
-| Sources (0008): tick to ask or stop asking a tracking source (`PATCH …/sources/{connection_id}`), its answer, "leads", kind, read by, last seen | ✅ ticking needs the server and the admin role |
+| Sources (0008): tick to ask or stop asking a tracking source (`PATCH …/sources/{connection_id}`), "Ask now" (`POST …/sources/{connection_id}/ask`), its answer, when it asks next (`next_ask_at`), "leads", kind, read by, last seen | ✅ ticking and asking need the server and the admin role |
 | Facts (tracking number + copy, carrier says, lookup, pickup point, sender, direction, orders, updated, carrier page) | ✅ |
 | Map: parcel place, live courier, courier track, home | ✅ server tiles, disk-cached |
 
