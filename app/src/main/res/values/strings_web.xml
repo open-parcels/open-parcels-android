@@ -569,6 +569,12 @@
     <string name="w_settings_label_adminOnly">Log in as admin to change this.</string>
     <string name="w_settings_label_trackingNumber">Tracking number (default)</string>
     <string name="w_settings_label_items">Item names (max 100 characters)</string>
+    <string name="w_settings_lookups_title">Lookup services</string>
+    <string name="w_settings_lookups_intro">Services that look up any tracking number. When several find a parcel, the first one\'s answer counts most; a carrier\'s own answer always comes first.</string>
+    <string name="w_settings_lookups_none">No lookup service is installed.</string>
+    <string name="w_settings_lookups_up">Move %1$s up</string>
+    <string name="w_settings_lookups_down">Move %1$s down</string>
+    <string name="w_settings_lookups_adminOnly">Log in as admin to change this.</string>
     <string name="w_settings_server_valueLabel">%1$s value</string>
     <string name="w_settings_server_unset">unset</string>
     <string name="w_settings_server_on">on</string>

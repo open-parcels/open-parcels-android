@@ -569,6 +569,12 @@
     <string name="w_settings_label_adminOnly">Zum Ändern als Admin einloggen.</string>
     <string name="w_settings_label_trackingNumber">Sendungsnummer (Standard)</string>
     <string name="w_settings_label_items">Artikelnamen (max. 100 Zeichen)</string>
+    <string name="w_settings_lookups_title">Nachschlagedienste</string>
+    <string name="w_settings_lookups_intro">Dienste, die jede Sendungsnummer nachschlagen. Finden mehrere ein Paket, zählt die Antwort des ersten am meisten; die Antwort des Paketdienstes selbst kommt immer zuerst.</string>
+    <string name="w_settings_lookups_none">Kein Nachschlagedienst installiert.</string>
+    <string name="w_settings_lookups_up">%1$s nach oben</string>
+    <string name="w_settings_lookups_down">%1$s nach unten</string>
+    <string name="w_settings_lookups_adminOnly">Als Admin anmelden, um das zu ändern.</string>
     <string name="w_settings_server_valueLabel">Wert von %1$s</string>
     <string name="w_settings_server_unset">nicht gesetzt</string>
     <string name="w_settings_server_on">an</string>

@@ -37,6 +37,7 @@ w_jobs_reasons_ = jobs.reasons.*
 w_settings_ = settings.*
 w_settings_home_ = settings.home.*
 w_settings_label_ = settings.label.*
+w_settings_lookups_ = settings.lookups.*
 w_settings_server_ = settings.server.*
 w_settings_server_sources_ = settings.server.sources.*
 w_settings_server_apply_ = settings.server.apply.*

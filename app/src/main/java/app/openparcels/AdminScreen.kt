@@ -13,7 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +76,7 @@ fun AdminScreen(app: App) {
                     0 -> {
                         HomeSection(app)
                         LabelSection(app)
+                        LookupSection(app)
                         SecuritySection(app)
                         ServerSettingsSection(app)
                         DataSection(app)
@@ -161,6 +167,42 @@ private fun LabelSection(app: App) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("tracking_number" to R.string.w_settings_label_trackingNumber, "items" to R.string.w_settings_label_items).forEach { (v, l) ->
                     FilterChip(current == v, { writer.run { app.api.write("PUT", "api/v1/settings/parcel-label", """{"parcel_label":"$v"}""") } }, { Text(stringResource(l)) }, enabled = enabled)
+                }
+            }
+        }
+    }
+}
+
+/** The order of lookup services (`lookup_order`): the first one's answer counts most. */
+@Composable
+private fun LookupSection(app: App) {
+    val settings = rememberRemote(app, "settings", "api/v1/settings")
+    val writer = rememberWriter { settings.reload(); app.repo.syncAllLater() }
+    val services = settings.data.arr("lookup_services").map { (it.str("id") ?: "") to (it.str("name") ?: "") }
+    Section(stringResource(R.string.w_settings_lookups_title)) {
+        RemoteStatus(settings)
+        Text(stringResource(R.string.w_settings_lookups_intro), style = MaterialTheme.typography.bodySmall)
+        if (services.isEmpty()) {
+            Text(stringResource(R.string.w_settings_lookups_none), style = MaterialTheme.typography.bodySmall)
+        }
+        WriteGuard(app) { enabled ->
+            fun move(index: Int, by: Int) {
+                val ids = services.map { it.first }.toMutableList()
+                ids.add(index + by, ids.removeAt(index))
+                val body = buildJsonObject { put("lookup_order", JsonArray(ids.map { JsonPrimitive(it) })) }
+                writer.run { app.api.write("PUT", "api/v1/settings/lookup-order", body.toString()) }
+            }
+            Column {
+                services.forEachIndexed { index, (_, name) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${index + 1}. $name", Modifier.weight(1f))
+                        IconButton({ move(index, -1) }, enabled = enabled && index > 0) {
+                            Icon(Icons.Default.KeyboardArrowUp, stringResource(R.string.w_settings_lookups_up, name))
+                        }
+                        IconButton({ move(index, 1) }, enabled = enabled && index < services.lastIndex) {
+                            Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.w_settings_lookups_down, name))
+                        }
+                    }
                 }
             }
         }
