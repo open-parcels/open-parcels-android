@@ -781,7 +781,6 @@ private fun CheckCard(app: App, id: String) {
     var answer by remember { mutableStateOf<String?>(null) }
     val writer = rememberWriter {}
     val checking = stringResource(R.string.w_parcels_check_checking, "%s")
-    val recent = stringResource(R.string.w_parcels_check_recent, "%s")
     val waiting = stringResource(R.string.w_parcels_check_waiting, "%s")
     val nothing = stringResource(R.string.w_parcels_check_nothing)
     val book = LocalCarriers.current
@@ -792,7 +791,7 @@ private fun CheckCard(app: App, id: String) {
                 OutlinedButton({
                     writer.run {
                         val r = app.api.write("POST", "api/v1/parcels/$id/check")
-                        answer = checkAnswer(r, checking, recent, waiting, nothing) { book.find(it)?.name ?: it }
+                        answer = checkAnswer(r, checking, waiting, nothing) { book.find(it)?.name ?: it }
                         app.repo.refreshParcel(id)
                     }
                 }, enabled = enabled) { Text(stringResource(R.string.w_parcels_check_button)) }
@@ -804,13 +803,12 @@ private fun CheckCard(app: App, id: String) {
 
 /** The server's answer to "check now" in words; names are the connections asked. */
 fun checkAnswer(
-    r: kotlinx.serialization.json.JsonElement, checking: String, recent: String, waiting: String, nothing: String,
+    r: kotlinx.serialization.json.JsonElement, checking: String, waiting: String, nothing: String,
     nameOf: (String) -> String = { it },
 ): String {
     fun names(key: String) = r.arr(key).mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.let(nameOf) }.joinToString(", ")
     val lines = listOfNotNull(
         names("checking").takeIf { it.isNotEmpty() }?.let { checking.format(it) },
-        names("recent").takeIf { it.isNotEmpty() }?.let { recent.format(it) },
         names("waiting").takeIf { it.isNotEmpty() }?.let { waiting.format(it) },
     )
     return lines.joinToString("\n").ifEmpty { nothing }

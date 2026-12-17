@@ -192,6 +192,9 @@ class AuditTest {
 
     @Test
     fun anOlderServerIsRefused() {
+        // The version comes from the unauthenticated session answer, before any password is sent.
+        val session = ApiJson.decodeFromString(SessionInfo.serializer(), """{"authenticated":false,"reader_required":true,"version":"1.9.0"}""")
+        assertTrue(serverOlderThan(session.version))
         assertFalse(serverOlderThan("2.0.0", "2.0.0"))
         assertFalse(serverOlderThan("2.0.1", "2.0.0"))
         assertFalse(serverOlderThan("v2.1.0", "2.0.0"))

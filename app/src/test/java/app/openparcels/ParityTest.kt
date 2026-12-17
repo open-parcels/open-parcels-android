@@ -95,8 +95,8 @@ class ParityTest {
 
     @Test
     fun checkNowAnswer() {
-        val r = ApiJson.parseToJsonElement("""{"checking":["dhl"],"recent":[],"waiting":["dpd"]}""")
-        assertEquals("Asking DHL\nWait dpd", checkAnswer(r, "Asking %s", "Recent %s", "Wait %s", "Nothing") { if (it == "dhl") "DHL" else it })
-        assertEquals("Nothing", checkAnswer(ApiJson.parseToJsonElement("""{"checking":[],"recent":[],"waiting":[]}"""), "a %s", "b %s", "c %s", "Nothing"))
+        val r = ApiJson.parseToJsonElement("""{"checking":["dhl"],"waiting":["dpd"]}""")
+        assertEquals("Asking DHL\nWait dpd", checkAnswer(r, "Asking %s", "Wait %s", "Nothing") { if (it == "dhl") "DHL" else it })
+        assertEquals("Nothing", checkAnswer(ApiJson.parseToJsonElement("""{"checking":[],"waiting":[]}"""), "a %s", "c %s", "Nothing"))
     }
 }

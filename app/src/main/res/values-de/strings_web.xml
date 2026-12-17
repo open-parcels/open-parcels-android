@@ -220,7 +220,6 @@
     <string name="w_parcels_check_button">Jetzt prüfen</string>
     <string name="w_parcels_check_hint">Paketdienst, Shop und Zustellkarte nach Neuigkeiten fragen</string>
     <string name="w_parcels_check_checking">%1$s wird gefragt. Neuigkeiten erscheinen hier von selbst.</string>
-    <string name="w_parcels_check_recent">%1$s: vor weniger als einer Minute gefragt.</string>
     <string name="w_parcels_check_waiting">%1$s bat um eine Pause und wird so bald wie möglich gefragt.</string>
     <string name="w_parcels_check_nothing">Keine Verbindung kann nach diesem Paket gefragt werden.</string>
     <string name="w_parcels_timeline_orderPlaced">Bestellung aufgegeben</string>

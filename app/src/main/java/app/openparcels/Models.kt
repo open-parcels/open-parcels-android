@@ -316,6 +316,8 @@ data class SessionInfo(
     val role: String = "reader",
     @SerialName("reader_required") val readerRequired: Boolean = true,
     @SerialName("setup_required") val setupRequired: Boolean = false,
+    /** The server's version, also without signing in: the app checks it before sending a password. */
+    val version: String = "",
 ) {
     /** Reading works without any sign-in. */
     val openForReading: Boolean get() = !readerRequired && !setupRequired

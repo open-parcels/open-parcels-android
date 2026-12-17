@@ -220,7 +220,6 @@
     <string name="w_parcels_check_button">Check now</string>
     <string name="w_parcels_check_hint">Ask the carrier, the shop and the courier map for news</string>
     <string name="w_parcels_check_checking">Asking %1$s. News appears here by itself.</string>
-    <string name="w_parcels_check_recent">%1$s: asked less than a minute ago.</string>
     <string name="w_parcels_check_waiting">%1$s asked us to wait and is asked as soon as possible.</string>
     <string name="w_parcels_check_nothing">No connection can be asked about this parcel.</string>
     <string name="w_parcels_timeline_orderPlaced">Order placed</string>

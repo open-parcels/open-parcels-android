@@ -116,6 +116,9 @@ fun SignInScreen(app: App) {
         error = null
         scope.launch {
             try {
+                // Before any password is sent: a server older than this app is refused.
+                val version = Api.Logins.session(app.api.http, url).version
+                if (serverOlderThan(version)) throw ServerOutdatedException(version)
                 val credentials = when {
                     anonymous -> anonymousCredentials(url.toString())
                     isApiToken(password) -> {
@@ -128,14 +131,6 @@ fun SignInScreen(app: App) {
                     }
                     else -> Api.Logins.create(app.api.http, url, password, "Android · ${Build.MODEL}", if (reader) "reader" else null)
                         .toCredentials(url.toString())
-                }
-                val version = Api.Logins.version(app.api.http, url, credentials.accessToken)
-                if (serverOlderThan(version)) {
-                    // The new login must not stay behind on a server the app cannot use.
-                    if (!credentials.anonymous && !credentials.apiToken) {
-                        runCatching { Api.Logins.logout(app.api.http, credentials.server, credentials.refreshToken) }
-                    }
-                    throw ServerOutdatedException(version)
                 }
                 app.onSignedIn(credentials)
                 password = ""

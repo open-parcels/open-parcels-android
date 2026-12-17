@@ -3,7 +3,6 @@ package app.openparcels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
@@ -36,14 +35,10 @@ class ServerOutdatedException(val version: String) : IOException("server $versio
 
 /**
  * The server version this app is released with. The app and the server move in lockstep (no
- * compatibility code for older servers): an older one is refused at sign-in and named when a sync
+ * compatibility code for older servers): an older one is refused before signing in and named when a sync
  * cannot read its answers. Raise it with every app release to the server it is released with.
  */
 const val REQUIRED_SERVER_VERSION = "2.0.0"
-
-/** `GET /api/v1/status`: only its version is read here. */
-@Serializable
-data class ServerStatus(val version: String = "")
 
 /**
  * Whether [version] (semver, prereleases such as `2.1.0-dev.3` included) is older than [required].
@@ -167,13 +162,6 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager, private val 
                 .use { decode(it, SessionInfo.serializer()) }
         }
 
-        /** `GET /api/v1/status` with the new sign-in's token (none for anonymous reading): the server's version. */
-        suspend fun version(http: OkHttpClient, server: HttpUrl, token: String?): String = withContext(Dispatchers.IO) {
-            val request = Request.Builder().url(server.api("api/v1/status"))
-                .apply { if (!token.isNullOrEmpty()) header("Authorization", "Bearer $token") }.build()
-            http.newCall(request).execute().use { decode(it, ServerStatus.serializer()) }.version
-        }
-
         /** `GET /api/v1/session` with an API token: who the token signs in as. */
         suspend fun sessionWith(http: OkHttpClient, server: HttpUrl, token: String): SessionInfo = withContext(Dispatchers.IO) {
             val request = Request.Builder().url(server.api("api/v1/session")).header("Authorization", "Bearer $token").build()
@@ -231,7 +219,7 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager, private val 
         send("DELETE", base().api("api/v1/push/endpoints").newBuilder().addPathSegment(installation).build(), null, JsonElement.serializer())
     }
 
-    suspend fun serverVersion(): String = get(base().api("api/v1/status"), ServerStatus.serializer()).version
+    suspend fun serverVersion(): String = get(base().api("api/v1/session"), SessionInfo.serializer()).version
 
     suspend fun carriers(): List<CarrierInfo> = get(base().api("api/v1/carriers"), ListSerializer(CarrierInfo.serializer()))
 
