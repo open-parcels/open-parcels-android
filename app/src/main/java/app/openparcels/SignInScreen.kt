@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -184,6 +185,10 @@ fun SignInScreen(app: App) {
             if (ended != LoginEnd.NONE && error == null) {
                 val message = if (ended == LoginEnd.PASSWORD_NOW_NEEDED) R.string.password_now_needed else R.string.login_ended
                 Text(stringResource(message), color = MaterialTheme.colorScheme.error)
+            }
+            val unsent by app.repo.pending.collectAsStateWithLifecycle(emptyList())
+            if (unsent.isNotEmpty()) {
+                Text(pluralStringResource(R.plurals.sign_in_unsent, unsent.size, unsent.size), style = MaterialTheme.typography.bodyMedium)
             }
             AnimatedVisibility(error != null) {
                 val e = error ?: SignInError(R.string.error_unreachable)

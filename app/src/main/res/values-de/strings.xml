@@ -62,6 +62,14 @@
     <string name="sync_auto">Synchronisiert stündlich und sobald die Verbindung zurück ist.</string>
     <string name="sign_out">Abmelden</string>
     <string name="sign_out_hint">Beendet diese Anmeldung auf dem Server und löscht die gespeicherte Kopie von diesem Gerät.</string>
+    <plurals name="sign_in_unsent">
+        <item quantity="one">%d Änderung wartet noch auf den Versand. Meldest du dich erneut bei diesem Server mit derselben Rolle an, wird sie gesendet; ein anderer Server oder eine andere Rolle löscht sie.</item>
+        <item quantity="other">%d Änderungen warten noch auf den Versand. Meldest du dich erneut bei diesem Server mit derselben Rolle an, werden sie gesendet; ein anderer Server oder eine andere Rolle löscht sie.</item>
+    </plurals>
+    <plurals name="sign_out_unsent">
+        <item quantity="one">%d Änderung ist noch nicht beim Server; Abmelden löscht sie.</item>
+        <item quantity="other">%d Änderungen sind noch nicht beim Server; Abmelden löscht sie.</item>
+    </plurals>
     <string name="appearance">Darstellung</string>
     <string name="appearance_hint">Hell und dunkel folgen dem System; die Farben folgen ab Android 12 dem Hintergrundbild.</string>
     <string name="about">Über</string>

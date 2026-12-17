@@ -54,8 +54,8 @@ class App : Application(), SingletonImageLoader.Factory {
             onLoginEnded = { anonymous ->
                 loginEndedState.value = if (anonymous) LoginEnd.PASSWORD_NOW_NEEDED else LoginEnd.ENDED
                 signedInState.value = false
-                // The login is gone: so is what it could see, and anything queued for it.
-                scope.launch { forgetLocalData() }
+                // The copy and the unsent changes stay: signing in again to the same server with
+                // the same role sends them. Another server or role drops them (`onSignedIn`).
             },
         )
         signedInState.value = tokens.current() != null
@@ -70,7 +70,7 @@ class App : Application(), SingletonImageLoader.Factory {
     }
 
     fun onSignedIn(credentials: Credentials) {
-        val previous = prefs(this).getString(KEY_CACHE_OWNER, null)
+        val drop = dropsCopy(prefs(this).getString(KEY_CACHE_OWNER, null), credentials)
         val owner = cacheOwner(credentials)
         tokens.signIn(credentials)
         loginEndedState.value = LoginEnd.NONE
@@ -80,7 +80,7 @@ class App : Application(), SingletonImageLoader.Factory {
         }
         scope.launch {
             // Another server (or another kind of login): its data must not mix with the old copy.
-            if (previous != null && previous != owner) forgetLocalData()
+            if (drop) forgetLocalData()
             signedInState.value = true
             SyncWorker.schedule(this@App)
             SyncWorker.runNow(this@App)
@@ -145,6 +145,12 @@ class App : Application(), SingletonImageLoader.Factory {
         /** Whose data the offline copy holds: the server and whether it is an anonymous reader. */
         fun cacheOwner(c: Credentials): String =
             (c.server.toHttpUrlOrNull()?.toString() ?: c.server) + if (c.anonymous) "#anonymous" else "#${c.role}"
+
+        /**
+         * Whether signing in with [next] must drop the copy and the unsent changes of [previousOwner]:
+         * only for another server or role. A login that merely ended keeps both for the next one.
+         */
+        fun dropsCopy(previousOwner: String?, next: Credentials): Boolean = previousOwner != null && previousOwner != cacheOwner(next)
     }
 }
 

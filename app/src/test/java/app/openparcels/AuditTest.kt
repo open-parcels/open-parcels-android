@@ -173,4 +173,17 @@ class AuditTest {
         val custom = ApiJson.parseToJsonElement("""{"repository":"https://g/r","tier":"custom","update":{"commit":"x"}}""")
         assertEquals("url", installUpdate(custom)!!.source)
     }
+
+    @Test
+    fun anEndedLoginKeepsTheQueueForTheSameServerAndRole() {
+        val ended = Credentials("https://p.example", "admin", "old", "", "r-old", "login-1")
+        val owner = App.cacheOwner(ended)
+        // Signing in again (new tokens, a trailing slash) keeps the copy and the unsent changes.
+        assertFalse(App.dropsCopy(owner, ended.copy(server = "https://p.example/", accessToken = "new", refreshToken = "r-new", loginId = "login-2")))
+        assertFalse(App.dropsCopy(null, ended))
+        // Another role or another server must not see them.
+        assertTrue(App.dropsCopy(owner, ended.copy(role = "reader")))
+        assertTrue(App.dropsCopy(owner, ended.copy(server = "https://other.example")))
+        assertTrue(App.dropsCopy(owner, anonymousCredentials("https://p.example")))
+    }
 }

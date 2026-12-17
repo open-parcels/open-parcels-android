@@ -63,6 +63,14 @@
     <string name="sync_auto">Syncs every hour and whenever the connection comes back.</string>
     <string name="sign_out">Sign out</string>
     <string name="sign_out_hint">Ends this login on the server and deletes the saved copy from this device.</string>
+    <plurals name="sign_in_unsent">
+        <item quantity="one">%d change waits to be sent. Signing in again to this server with the same role sends it; another server or role deletes it.</item>
+        <item quantity="other">%d changes wait to be sent. Signing in again to this server with the same role sends them; another server or role deletes them.</item>
+    </plurals>
+    <plurals name="sign_out_unsent">
+        <item quantity="one">%d change has not reached the server yet; signing out deletes it.</item>
+        <item quantity="other">%d changes have not reached the server yet; signing out deletes them.</item>
+    </plurals>
     <string name="appearance">Appearance</string>
     <string name="appearance_hint">Light and dark follow the system; colours follow your wallpaper on Android 12 and newer.</string>
     <string name="about">About</string>

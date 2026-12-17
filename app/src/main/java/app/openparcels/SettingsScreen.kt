@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,6 +56,14 @@ fun SettingsScreen(app: App) {
                     val role = if (creds?.role == "reader") R.string.role_reader else R.string.role_admin
                     Text(stringResource(R.string.signed_in_as, stringResource(role)), style = MaterialTheme.typography.bodyMedium)
                     Text(stringResource(R.string.sign_out_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val unsent by app.repo.pending.collectAsStateWithLifecycle(emptyList())
+                    if (unsent.isNotEmpty()) {
+                        Text(
+                            pluralStringResource(R.plurals.sign_out_unsent, unsent.size, unsent.size),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     Button(
                         { signingOut = true; app.signOut() },
                         enabled = !signingOut,
