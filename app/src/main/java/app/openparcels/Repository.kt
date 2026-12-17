@@ -16,11 +16,13 @@ import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
+enum class Outdated { APP, SERVER }
+
 sealed interface SyncState {
     data object Idle : SyncState
     data object Running : SyncState
-    /** [appOutdated]: the server answered in a shape this app cannot read. */
-    data class Failed(val offline: Boolean, val appOutdated: Boolean = false) : SyncState
+    /** [outdated]: the server answered in a shape this app cannot read, and which side is older. */
+    data class Failed(val offline: Boolean, val outdated: Outdated? = null) : SyncState
 }
 
 /**
@@ -36,8 +38,11 @@ suspend fun trackSync(state: MutableStateFlow<SyncState>, block: suspend () -> U
         return true
     } catch (e: CancellationException) {
         throw e
+    } catch (_: ServerOutdatedException) {
+        state.value = SyncState.Failed(offline = false, outdated = Outdated.SERVER)
+        return false
     } catch (_: UnexpectedAnswerException) {
-        state.value = SyncState.Failed(offline = false, appOutdated = true)
+        state.value = SyncState.Failed(offline = false, outdated = Outdated.APP)
         return false
     } catch (e: IOException) {
         state.value = SyncState.Failed(offline = e !is HttpException)
@@ -140,9 +145,20 @@ class Repository(
             // The server is not reachable: keep the copy and the queue as they are.
             throw IOException("server not reachable")
         }
-        val startedOver = pull()
-        if (startedOver || extrasDue()) syncExtras()
+        try {
+            val startedOver = pull()
+            if (startedOver || extrasDue()) syncExtras()
+        } catch (e: UnexpectedAnswerException) {
+            throw outdatedServerOr(e)
+        }
         dao.putMeta(MetaRow(META_LAST_SYNC, Instant.now().toString()))
+    }
+
+    /** An answer the app cannot read: is the server older than the app needs? Else the app is. */
+    private suspend fun outdatedServerOr(e: UnexpectedAnswerException): IOException = try {
+        api.serverVersion().let { if (serverOlderThan(it)) ServerOutdatedException(it) else e }
+    } catch (_: IOException) {
+        e
     }
 
     /**

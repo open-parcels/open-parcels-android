@@ -219,12 +219,13 @@ fun EmptyState(icon: ImageVector, title: String, hint: String, modifier: Modifie
     }
 }
 
-/** "Reconnecting…" while offline, a quiet note when the server did not answer or the app is too old for it. */
+/** "Reconnecting…" while offline, a quiet note when the server did not answer or app and server do not match. */
 @Composable
 fun ConnectionBanner(online: Boolean, sync: SyncState) {
     val text = when {
         !online -> R.string.reconnecting
-        sync is SyncState.Failed && sync.appOutdated -> R.string.sync_app_outdated
+        sync is SyncState.Failed && sync.outdated == Outdated.APP -> R.string.sync_app_outdated
+        sync is SyncState.Failed && sync.outdated == Outdated.SERVER -> R.string.sync_server_outdated
         sync is SyncState.Failed -> R.string.sync_failed
         else -> null
     }

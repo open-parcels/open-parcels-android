@@ -39,7 +39,10 @@ class AuditTest {
         assertEquals("https://h/api/v1/carriers/dhl/logo?v=3", resolveServerUrl("https://h", "/api/v1/carriers/dhl/logo?v=3"))
         assertEquals("https://h/parcels/api/v1/themes/x/files/p.png?v=1", resolveServerUrl("https://h/parcels", "/api/v1/themes/x/files/p.png?v=1"))
         assertEquals("https://h/parcels/img/ab.jpg", resolveServerUrl("https://h/parcels/", "/img/ab.jpg"))
-        assertEquals("https://cdn.example/x.png", resolveServerUrl("https://h", "https://cdn.example/x.png"))
+        // Pictures only through the server: another host's address is dropped, the server's own kept.
+        assertNull(resolveServerUrl("https://h", "https://cdn.example/x.png"))
+        assertEquals("https://h/sub/img/a.jpg", resolveServerUrl("https://h/sub", "https://h/sub/img/a.jpg"))
+        assertNull(resolveServerUrl("https://h/sub", "http://h/sub/img/a.jpg"))
         assertNull(resolveServerUrl("https://h", null))
         val book = CarrierBook(mapOf("dhl" to CarrierInfo("dhl", "DHL", "/api/v1/carriers/dhl/logo?v=7")), "https://h/sub")
         assertEquals("https://h/sub/api/v1/carriers/dhl/logo?v=7", book.logoUrl("dhl"))
@@ -72,7 +75,9 @@ class AuditTest {
         assertEquals(SyncState.Failed(offline = false), state.value)
         // An answer the app cannot read is not "offline": the app needs an update.
         assertFalse(trackSync(state) { throw UnexpectedAnswerException(IllegalArgumentException("new field type")) })
-        assertEquals(SyncState.Failed(offline = false, appOutdated = true), state.value)
+        assertEquals(SyncState.Failed(offline = false, outdated = Outdated.APP), state.value)
+        assertFalse(trackSync(state) { throw ServerOutdatedException("1.9.0") })
+        assertEquals(SyncState.Failed(offline = false, outdated = Outdated.SERVER), state.value)
         val job = async { trackSync(state) { awaitCancellation() } }
         yield()
         assertEquals(SyncState.Running, state.value)
@@ -129,7 +134,7 @@ class AuditTest {
     @Test
     fun pushRegistrationOutcomes() {
         assertEquals(PushRegistration.REGISTERED, pushOutcome(null))
-        assertEquals(PushRegistration.SERVER_TOO_OLD, pushOutcome(HttpException(404, "")))
+        assertEquals(PushRegistration.FAILED, pushOutcome(HttpException(404, "not_found")))
         assertEquals(PushRegistration.FULL, pushOutcome(HttpException(409, "too_many_push_endpoints")))
         assertEquals(PushRegistration.FAILED, pushOutcome(IOException("x")))
     }
@@ -183,5 +188,36 @@ class AuditTest {
         assertFalse(isSignInPage("javascript:alert(1)"))
         assertFalse(isSignInPage("file:///sdcard/x.html"))
         assertFalse(isSignInPage(null))
+    }
+
+    @Test
+    fun anOlderServerIsRefused() {
+        assertFalse(serverOlderThan("2.0.0", "2.0.0"))
+        assertFalse(serverOlderThan("2.0.1", "2.0.0"))
+        assertFalse(serverOlderThan("v2.1.0", "2.0.0"))
+        assertFalse(serverOlderThan("10.0.0", "9.9.9"))
+        assertTrue(serverOlderThan("1.9.9", "2.0.0"))
+        assertTrue(serverOlderThan("2.0.0-dev.3", "2.0.0"))
+        assertTrue(serverOlderThan("2.0.0-dev.3", "2.0.0-dev.10"))
+        assertFalse(serverOlderThan("2.0.0-dev.10", "2.0.0-dev.3"))
+        assertFalse(serverOlderThan("2.0.0", "2.0.0-dev.3"))
+        assertTrue(serverOlderThan("", "2.0.0"))
+        assertTrue(serverOlderThan("two", "2.0.0"))
+    }
+
+    @Test
+    fun plainHttpOnlyForPrivateHosts() {
+        listOf(
+            "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.2.11", "127.0.0.1", "169.254.1.1", "100.64.0.1",
+            "100.127.255.254", "::1", "fe80::1", "fd7a:115c:a1e0::1", "nas", "localhost", "nas.local", "box.lan",
+            "nas.home.arpa", "srv.internal", "nas.tail1234.ts.net", "NAS.LAN.",
+        ).forEach { assertTrue(it, isPrivateHost(it)) }
+        listOf(
+            "8.8.8.8", "172.32.0.1", "192.169.0.1", "100.128.0.1", "100.63.0.1", "2001:db8::1", "parcels.example.com",
+            "evil.lan.example.com", "ts.net.example",
+        ).forEach { assertFalse(it, isPrivateHost(it)) }
+        assertTrue(cleartextAllowed("https://parcels.example.com/".toHttpUrl()))
+        assertTrue(cleartextAllowed("http://192.168.2.11:8080/".toHttpUrl()))
+        assertFalse(cleartextAllowed("http://parcels.example.com/".toHttpUrl()))
     }
 }

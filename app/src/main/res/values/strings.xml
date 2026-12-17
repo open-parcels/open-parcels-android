@@ -28,6 +28,9 @@
     <string name="sync_app_outdated">The server answered in a way this app version cannot read. Update the app; showing the saved copy.</string>
     <string name="sign_in_page_not_https">The sign-in page is not an https address, so it is not opened.</string>
     <string name="sign_in_page_host">Page: %1$s</string>
+    <string name="sync_server_outdated">This server is older than this app needs. Update your server; showing the saved copy.</string>
+    <string name="error_http_public">Plain http is only allowed for a server on your own network or tailnet. Use https for this address.</string>
+    <string name="error_server_outdated">This server runs open-parcels %1$s; this app needs %2$s or newer. Update your server first.</string>
     <string name="sync_failed">The server did not answer. Showing the saved copy.</string>
     <string name="empty_parcels">No parcels here</string>
     <string name="empty_parcels_hint">Parcels the server tracks show up here.</string>
@@ -137,16 +140,14 @@
     <string name="sort_by">Sort</string>
     <string name="language">Language</string>
     <string name="language_system">As the system</string>
-    <string name="push_title">Push (needs server support)</string>
     <string name="push_switch">Sync when the server pings</string>
     <string name="push_hint">Uses UnifiedPush through a distributor app such as ntfy; no Google services. A ping carries no data, it only starts a sync. The server must support push for this to work.</string>
     <string name="push_no_distributor">No UnifiedPush distributor is installed. Install one, e.g. ntfy.</string>
     <string name="push_waiting">Waiting for the distributor…</string>
     <string name="push_registered">On: the server pings this device when something changes.</string>
-    <string name="push_server_unsupported">This server does not support push yet. The app keeps syncing every hour and when the connection returns.</string>
     <string name="push_failed">Registering for push failed; it is tried again at the next sign-in or switch.</string>
     <string name="push_get_ntfy">Get ntfy (F-Droid)</string>
-    <string name="push_title_plain">Push</string>
+    <string name="push_title">Push</string>
     <string name="push_full">The server has as many push devices as it allows. Remove one there (sign it out) and switch this off and on.</string>
     <string name="push_not_https">The distributor gave an address without https; the server only accepts https.</string>
     <string name="stuck_title">Changes that could not be sent</string>

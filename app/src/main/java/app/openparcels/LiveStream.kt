@@ -41,7 +41,7 @@ class LiveStream(private val api: Api, private val repo: Repository, private val
             try {
                 api.openEvents(lastEventId).use { response ->
                     if (!response.isSuccessful) {
-                        // An older server without the stream, or a refusal: push and polling still work.
+                        // A refusal (a proxy in front, the server restarting): push and the hourly sync still work.
                         wait = RETRY_SLOW_MS
                         throw IOException("events: HTTP ${response.code}")
                     }

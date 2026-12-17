@@ -27,6 +27,9 @@
     <string name="sync_app_outdated">Der Server antwortet in einer Form, die diese App-Version nicht lesen kann. Aktualisiere die App; gespeicherte Kopie wird angezeigt.</string>
     <string name="sign_in_page_not_https">Die Anmeldeseite hat keine https-Adresse und wird deshalb nicht geöffnet.</string>
     <string name="sign_in_page_host">Seite: %1$s</string>
+    <string name="sync_server_outdated">Dieser Server ist älter, als diese App braucht. Aktualisiere deinen Server; gespeicherte Kopie wird angezeigt.</string>
+    <string name="error_http_public">Unverschlüsseltes http ist nur für einen Server in deinem eigenen Netz oder Tailnet erlaubt. Nutze https für diese Adresse.</string>
+    <string name="error_server_outdated">Dieser Server läuft mit open-parcels %1$s; diese App braucht %2$s oder neuer. Aktualisiere zuerst deinen Server.</string>
     <string name="sync_failed">Der Server hat nicht geantwortet. Gespeicherte Kopie wird angezeigt.</string>
     <string name="empty_parcels">Hier sind keine Pakete</string>
     <string name="empty_parcels_hint">Pakete, die der Server verfolgt, erscheinen hier.</string>
@@ -136,16 +139,14 @@
     <string name="sort_by">Sortierung</string>
     <string name="language">Sprache</string>
     <string name="language_system">Wie das System</string>
-    <string name="push_title">Push (braucht Server-Unterstützung)</string>
     <string name="push_switch">Synchronisieren, wenn der Server anstößt</string>
     <string name="push_hint">Nutzt UnifiedPush über eine Verteiler-App wie ntfy; keine Google-Dienste. Ein Anstoß enthält keine Daten, er startet nur eine Synchronisierung. Der Server muss Push unterstützen.</string>
     <string name="push_no_distributor">Kein UnifiedPush-Verteiler installiert. Installiere einen, z. B. ntfy.</string>
     <string name="push_waiting">Warte auf den Verteiler…</string>
     <string name="push_registered">An: der Server stößt dieses Gerät an, wenn sich etwas ändert.</string>
-    <string name="push_server_unsupported">Dieser Server unterstützt Push noch nicht. Die App synchronisiert weiter stündlich und sobald die Verbindung zurück ist.</string>
     <string name="push_failed">Die Push-Anmeldung ist fehlgeschlagen; sie wird bei der nächsten Anmeldung oder beim Umschalten erneut versucht.</string>
     <string name="push_get_ntfy">ntfy holen (F-Droid)</string>
-    <string name="push_title_plain">Push</string>
+    <string name="push_title">Push</string>
     <string name="push_full">Der Server hat so viele Push-Geräte, wie er erlaubt. Entferne dort eines (abmelden) und schalte dies aus und wieder ein.</string>
     <string name="push_not_https">Der Verteiler hat eine Adresse ohne https geliefert; der Server nimmt nur https an.</string>
     <string name="stuck_title">Änderungen, die nicht gesendet werden konnten</string>

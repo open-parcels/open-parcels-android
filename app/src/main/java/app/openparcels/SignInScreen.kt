@@ -56,10 +56,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.IOException
 
-/** What went wrong at sign-in: one of the app's texts, or a server error code with its message. */
-data class SignInError(val res: Int?, val code: String? = null, val message: String? = null)
+/**
+ * What went wrong at sign-in: one of the app's texts (with [args] for its placeholders), or a server
+ * error code with its message.
+ */
+data class SignInError(val res: Int?, val code: String? = null, val message: String? = null, val args: List<String> = emptyList())
 
 fun signInError(e: IOException): SignInError = when {
+    e is ServerOutdatedException -> SignInError(R.string.error_server_outdated, args = listOf(e.version, REQUIRED_SERVER_VERSION))
     e is HttpException && e.code == "wrong_password" -> SignInError(R.string.error_password)
     e is HttpException && e.status == 429 -> SignInError(R.string.error_too_many)
     e is HttpException -> SignInError(null, e.code, e.serverMessage)
@@ -97,27 +101,43 @@ fun SignInScreen(app: App) {
         }
     }
 
-    fun submit() {
+    /** Signs in with the password or API token, or reads anonymously; only a current server is accepted. */
+    fun submit(anonymous: Boolean = false) {
         val url = normalizeServer(server)
         if (url == null) {
             error = SignInError(R.string.error_server)
+            return
+        }
+        if (!cleartextAllowed(url)) {
+            error = SignInError(R.string.error_http_public)
             return
         }
         busy = true
         error = null
         scope.launch {
             try {
-                if (isApiToken(password)) {
-                    val session = Api.Logins.sessionWith(app.api.http, url, password.trim())
-                    if (!session.authenticated) {
-                        error = SignInError(R.string.error_token)
-                        return@launch
+                val credentials = when {
+                    anonymous -> anonymousCredentials(url.toString())
+                    isApiToken(password) -> {
+                        val session = Api.Logins.sessionWith(app.api.http, url, password.trim())
+                        if (!session.authenticated) {
+                            error = SignInError(R.string.error_token)
+                            return@launch
+                        }
+                        apiTokenCredentials(url.toString(), password, session.role)
                     }
-                    app.onSignedIn(apiTokenCredentials(url.toString(), password, session.role))
-                } else {
-                    val issued = Api.Logins.create(app.api.http, url, password, "Android · ${Build.MODEL}", if (reader) "reader" else null)
-                    app.onSignedIn(issued.toCredentials(url.toString()))
+                    else -> Api.Logins.create(app.api.http, url, password, "Android · ${Build.MODEL}", if (reader) "reader" else null)
+                        .toCredentials(url.toString())
                 }
+                val version = Api.Logins.version(app.api.http, url, credentials.accessToken)
+                if (serverOlderThan(version)) {
+                    // The new login must not stay behind on a server the app cannot use.
+                    if (!credentials.anonymous && !credentials.apiToken) {
+                        runCatching { Api.Logins.logout(app.api.http, credentials.server, credentials.refreshToken) }
+                    }
+                    throw ServerOutdatedException(version)
+                }
+                app.onSignedIn(credentials)
                 password = ""
             } catch (e: IOException) {
                 error = signInError(e)
@@ -156,8 +176,11 @@ fun SignInScreen(app: App) {
                     hadFocus = f.isFocused
                 },
             )
-            if (normalizeServer(server)?.scheme == "http") {
-                Text(stringResource(R.string.http_warning), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            normalizeServer(server)?.takeIf { it.scheme == "http" }?.let { url ->
+                Text(
+                    stringResource(if (cleartextAllowed(url)) R.string.http_warning else R.string.error_http_public),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                )
             }
             OutlinedTextField(
                 password, { password = it },
@@ -193,7 +216,7 @@ fun SignInScreen(app: App) {
             AnimatedVisibility(error != null) {
                 val e = error ?: SignInError(R.string.error_unreachable)
                 Text(
-                    if (e.res != null) stringResource(e.res) else errorText(e.code.orEmpty(), e.message),
+                    if (e.res != null) stringResource(e.res, *e.args.toTypedArray()) else errorText(e.code.orEmpty(), e.message),
                     color = MaterialTheme.colorScheme.error,
                 )
             }
@@ -208,10 +231,7 @@ fun SignInScreen(app: App) {
             AnimatedVisibility(openForReading) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        {
-                            val url = normalizeServer(server)
-                            if (url != null) app.onSignedIn(anonymousCredentials(url.toString()))
-                        },
+                        { submit(anonymous = true) },
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                     ) { Text(stringResource(R.string.continue_anonymous)) }

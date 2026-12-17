@@ -82,7 +82,7 @@ fun SettingsScreen(app: App) {
             }
             StuckChanges(app)
             val push by Push.state.collectAsStateWithLifecycle()
-            Section(stringResource(if (push == Push.State.SERVER_UNSUPPORTED) R.string.push_title else R.string.push_title_plain)) {
+            Section(stringResource(R.string.push_title)) {
                 val activity = context as? android.app.Activity
                 androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text(stringResource(R.string.push_switch), Modifier.weight(1f))
@@ -98,7 +98,6 @@ fun SettingsScreen(app: App) {
                             Push.State.NO_DISTRIBUTOR -> R.string.push_no_distributor
                             Push.State.WAITING -> R.string.push_waiting
                             Push.State.REGISTERED -> R.string.push_registered
-                            Push.State.SERVER_UNSUPPORTED -> R.string.push_server_unsupported
                             Push.State.FULL -> R.string.push_full
                             Push.State.NOT_HTTPS -> R.string.push_not_https
                             Push.State.FAILED -> R.string.push_failed

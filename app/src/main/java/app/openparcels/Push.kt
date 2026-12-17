@@ -18,12 +18,11 @@ import java.io.IOException
 import java.security.SecureRandom
 
 /** What registering an endpoint with the server came to. */
-enum class PushRegistration { REGISTERED, SERVER_TOO_OLD, FULL, NOT_HTTPS, FAILED }
+enum class PushRegistration { REGISTERED, FULL, NOT_HTTPS, FAILED }
 
-/** The server's answer to `PUT /api/v1/push/endpoints/{id}` in words (404 = route missing = old server). */
+/** The server's answer to `PUT /api/v1/push/endpoints/{id}` in words. */
 fun pushOutcome(error: IOException?): PushRegistration = when {
     error == null -> PushRegistration.REGISTERED
-    error is HttpException && error.status == 404 -> PushRegistration.SERVER_TOO_OLD
     error is HttpException && error.code == "too_many_push_endpoints" -> PushRegistration.FULL
     else -> PushRegistration.FAILED
 }
@@ -38,15 +37,14 @@ fun newInstallationId(random: SecureRandom = SecureRandom()): String {
  * "Something changed, sync now" pings over UnifiedPush (a self-hosted distributor such as ntfy;
  * no Google services). A ping's content is ignored: any ping starts the sync worker.
  *
- * The endpoint goes to `PUT /api/v1/push/endpoints/{installation id}`; a server without the route
- * (404) keeps the "needs server support" label. It is registered again when the endpoint changes,
+ * The endpoint goes to `PUT /api/v1/push/endpoints/{installation id}`. It is registered again when the endpoint changes,
  * after sign-in and at every app start (the `PUT` is idempotent; the server drops an endpoint
  * after repeated failed pings), and removed on sign-out and when switched off.
  */
 object Push {
     const val INSTANCE = "default"
 
-    enum class State { OFF, NO_DISTRIBUTOR, WAITING, REGISTERED, SERVER_UNSUPPORTED, FULL, NOT_HTTPS, FAILED }
+    enum class State { OFF, NO_DISTRIBUTOR, WAITING, REGISTERED, FULL, NOT_HTTPS, FAILED }
 
     private val stateFlow = MutableStateFlow(State.OFF)
     val state: StateFlow<State> = stateFlow
@@ -92,13 +90,13 @@ object Push {
         App.of(c).scope.launch { unregister(c) }
     }
 
-    /** DELETE the server's entry (sign-out, switched off); a missing route or entry is fine. */
+    /** DELETE the server's entry (sign-out, switched off); an entry already gone is fine. */
     suspend fun unregister(c: Context) {
         if (!enabled(c) && prefs(c).getString("endpoint", null) == null) return
         try {
             App.of(c).api.unregisterPush(installationId(c))
         } catch (_: IOException) {
-            // Offline or an old server: nothing to undo there.
+            // Offline: the server drops the endpoint after its pings fail.
         }
     }
 
@@ -123,7 +121,6 @@ object Push {
             }
             set(c, when (pushOutcome(error)) {
                 PushRegistration.REGISTERED -> State.REGISTERED
-                PushRegistration.SERVER_TOO_OLD -> State.SERVER_UNSUPPORTED
                 PushRegistration.FULL -> State.FULL
                 PushRegistration.NOT_HTTPS -> State.NOT_HTTPS
                 PushRegistration.FAILED -> State.FAILED

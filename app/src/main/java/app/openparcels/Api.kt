@@ -3,6 +3,7 @@ package app.openparcels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
@@ -30,6 +31,76 @@ class HttpException(val status: Int, val code: String, val serverMessage: String
  */
 class UnexpectedAnswerException(cause: Throwable) : IOException("unexpected answer", cause)
 
+/** The server an answer came from cannot serve this app: it is older than [REQUIRED_SERVER_VERSION]. */
+class ServerOutdatedException(val version: String) : IOException("server $version is older than $REQUIRED_SERVER_VERSION")
+
+/**
+ * The server version this app is released with. The app and the server move in lockstep (no
+ * compatibility code for older servers): an older one is refused at sign-in and named when a sync
+ * cannot read its answers. Raise it with every app release to the server it is released with.
+ */
+const val REQUIRED_SERVER_VERSION = "2.0.0"
+
+/** `GET /api/v1/status`: only its version is read here. */
+@Serializable
+data class ServerStatus(val version: String = "")
+
+/**
+ * Whether [version] (semver, prereleases such as `2.1.0-dev.3` included) is older than [required].
+ * A version that does not parse counts as older.
+ */
+fun serverOlderThan(version: String, required: String = REQUIRED_SERVER_VERSION): Boolean {
+    fun parts(v: String): Pair<List<Int>, List<String>>? {
+        val core = v.trim().removePrefix("v").substringBefore('+')
+        val numbers = core.substringBefore('-').split('.').map { it.toIntOrNull() ?: return null }
+        if (numbers.size != 3) return null
+        val pre = if ('-' in core) core.substringAfter('-').split('.') else emptyList()
+        return numbers to pre
+    }
+    val (have, havePre) = parts(version) ?: return true
+    val (need, needPre) = parts(required) ?: return false
+    for (i in 0..2) if (have[i] != need[i]) return have[i] < need[i]
+    // Same core: a prerelease comes before the release; two prereleases compare field by field.
+    if (havePre.isEmpty() || needPre.isEmpty()) return havePre.isNotEmpty() && needPre.isEmpty()
+    for (i in 0 until minOf(havePre.size, needPre.size)) {
+        val a = havePre[i]
+        val b = needPre[i]
+        if (a == b) continue
+        val x = a.toIntOrNull()
+        val y = b.toIntOrNull()
+        return when {
+            x != null && y != null -> x < y
+            x != null -> true
+            y != null -> false
+            else -> a < b
+        }
+    }
+    return havePre.size < needPre.size
+}
+
+/**
+ * Plain http is allowed only to a server on the local network or the tailnet (owner, 2026-12-17):
+ * private IPv4 ranges (RFC 1918), loopback, link-local, Tailscale's 100.64.0.0/10, IPv6 loopback,
+ * link-local and unique local addresses, single-label names and the local suffixes below.
+ */
+fun isPrivateHost(host: String): Boolean {
+    val h = host.lowercase().trimEnd('.').removePrefix("[").removeSuffix("]")
+    if (':' in h) return h == "::1" || h.startsWith("fe8") || h.startsWith("fe9") || h.startsWith("fea") ||
+        h.startsWith("feb") || h.startsWith("fc") || h.startsWith("fd")
+    val octets = h.split('.')
+    if (octets.size == 4 && octets.all { o -> o.toIntOrNull()?.let { it in 0..255 } == true }) {
+        val (a, b) = octets.take(2).map { it.toInt() }
+        return a == 10 || a == 127 || (a == 172 && b in 16..31) || (a == 192 && b == 168) ||
+            (a == 169 && b == 254) || (a == 100 && b in 64..127)
+    }
+    return '.' !in h || LOCAL_SUFFIXES.any { h.endsWith(it) }
+}
+
+private val LOCAL_SUFFIXES = listOf(".local", ".lan", ".home.arpa", ".internal", ".ts.net")
+
+/** Whether the app may talk to [url]: https always, http only to a private host. */
+fun cleartextAllowed(url: HttpUrl): Boolean = url.isHttps || isPrivateHost(url.host)
+
 /** Turns what the user typed into the server's base URL, or null when it is not one. */
 fun normalizeServer(input: String): HttpUrl? {
     val trimmed = input.trim().trimEnd('/')
@@ -48,11 +119,12 @@ fun serverBase(server: String?): HttpUrl? {
 
 /**
  * A server-given address (`/api/v1/carriers/dhl/logo?v=3`, `/img/…`) as an absolute URL below the
- * server's base path, query kept; absolute http(s) addresses are returned as they are.
+ * server's base path, query kept. An absolute address is kept only when it is the server's own:
+ * pictures come through the server's image proxy, never straight from another host.
  */
 fun resolveServerUrl(server: String?, path: String?): String? {
     if (path.isNullOrBlank()) return null
-    path.toHttpUrlOrNull()?.let { return it.toString() }
+    path.toHttpUrlOrNull()?.let { return it.takeIf { url -> isServerUrl(server, url) }?.toString() }
     return serverBase(server)?.resolve(path.trimStart('/'))?.toString()
 }
 
@@ -93,6 +165,13 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager, private val 
         suspend fun session(http: OkHttpClient, server: HttpUrl): SessionInfo = withContext(Dispatchers.IO) {
             http.newCall(Request.Builder().url(server.api("api/v1/session")).build()).execute()
                 .use { decode(it, SessionInfo.serializer()) }
+        }
+
+        /** `GET /api/v1/status` with the new sign-in's token (none for anonymous reading): the server's version. */
+        suspend fun version(http: OkHttpClient, server: HttpUrl, token: String?): String = withContext(Dispatchers.IO) {
+            val request = Request.Builder().url(server.api("api/v1/status"))
+                .apply { if (!token.isNullOrEmpty()) header("Authorization", "Bearer $token") }.build()
+            http.newCall(request).execute().use { decode(it, ServerStatus.serializer()) }.version
         }
 
         /** `GET /api/v1/session` with an API token: who the token signs in as. */
@@ -151,6 +230,8 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager, private val 
     suspend fun unregisterPush(installation: String) {
         send("DELETE", base().api("api/v1/push/endpoints").newBuilder().addPathSegment(installation).build(), null, JsonElement.serializer())
     }
+
+    suspend fun serverVersion(): String = get(base().api("api/v1/status"), ServerStatus.serializer()).version
 
     suspend fun carriers(): List<CarrierInfo> = get(base().api("api/v1/carriers"), ListSerializer(CarrierInfo.serializer()))
 
