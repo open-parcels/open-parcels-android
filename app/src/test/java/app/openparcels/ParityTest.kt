@@ -23,6 +23,13 @@ class ParityTest {
     }
 
     @Test
+    fun deliveredViewLatestDeliveryFirst() {
+        val done = { id: String, at: String? -> p(id, "delivered").copy(delivered = true, deliveredAt = at) }
+        val list = listOf(done("old", "2026-12-01T10:00:00Z"), done("none", null), done("new", "2026-12-15T10:00:00Z"))
+        assertEquals(listOf("new", "old", "none"), sortParcels(list, ParcelSort.EXPECTED, newestFirst = true).map { it.id })
+    }
+
+    @Test
     fun orderSortingAndViews() {
         val o = Order(id = "1", shop = "s", orderNumber = "1", total = Money(5.0, "EUR"), returnUntil = "2026-12-20")
         val list = listOf(o, o.copy(id = "2", total = Money(50.0, "EUR"), returnUntil = null))

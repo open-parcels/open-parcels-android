@@ -570,6 +570,9 @@ private fun StatusSection(app: App) {
     }
     Section(stringResource(R.string.w_admin_status_service)) {
         RemoteStatus(status)
+        // Until the status arrives (or when it failed): only the loading line or the retry, not
+        // checks drawn from nothing as "Unavailable".
+        if (s == null) return@Section
         StatusChip(parcelLook(checkColour(s.str("status"))), labelText = checkState(s.str("status")))
         Text(stringResource(R.string.w_admin_status_version, s.str("version").orEmpty(), s.str("commit").orEmpty().take(7), formatDateTime(s.str("started_at"), zone, locale).orEmpty()), style = MaterialTheme.typography.bodySmall)
         s.obj("database").str("error")?.let { Text(databaseError(it), color = MaterialTheme.colorScheme.error) }
@@ -586,7 +589,7 @@ private fun StatusSection(app: App) {
             }
         }
     }
-    Section(stringResource(R.string.w_admin_status_checks_connections)) {
+    if (s != null) Section(stringResource(R.string.w_admin_status_checks_connections)) {
         val list = s.arr("connections") + s.arr("inboxes")
         if (list.isEmpty()) Text(stringResource(R.string.w_admin_status_noneYet))
         list.forEach { c ->
@@ -608,7 +611,7 @@ private fun StatusSection(app: App) {
             }
         }
     }
-    Section(stringResource(R.string.w_admin_status_background)) {
+    if (s != null) Section(stringResource(R.string.w_admin_status_background)) {
         val sch = s.obj("scheduler")
         Text("${stringResource(R.string.w_admin_status_checks_scheduler)}: ${formatDateTime(sch.str("last_cycle_at"), zone, locale) ?: "—"} → ${formatDateTime(sch.str("next_run_at"), zone, locale) ?: "—"}", style = MaterialTheme.typography.bodySmall)
         if (sch.str("last_error") != null) Text(stringResource(R.string.w_admin_status_schedulerErrors_cycle_failed), color = MaterialTheme.colorScheme.error)

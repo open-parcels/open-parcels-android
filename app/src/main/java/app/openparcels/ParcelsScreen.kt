@@ -125,7 +125,7 @@ fun ParcelList(app: App, selected: String?, onSelect: (String) -> Unit, shared: 
     if (adding) AddParcelDialog({ adding = false }) { change -> adding = false; app.repo.submit(change) }
     val q = query.trim().lowercase()
     val inView = rows?.filter { (p, search) -> view.matches(p) && (q.isEmpty() || q in search) }?.map { it.first }
-    val shown = inView?.filter { carrier == null || it.carrier == carrier }?.let { sortParcels(it, sort, book::name) }
+    val shown = inView?.filter { carrier == null || it.carrier == carrier }?.let { sortParcels(it, sort, book::name, newestFirst = view == ParcelView.DELIVERED && sort == ParcelSort.EXPECTED) }
 
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -141,7 +141,11 @@ fun ParcelList(app: App, selected: String?, onSelect: (String) -> Unit, shared: 
             val views = listOf(ParcelView.ACTIVE to R.string.view_active, ParcelView.DELIVERED to R.string.view_delivered,
                 ParcelView.ARCHIVED to R.string.view_archived, ParcelView.ALL to R.string.w_parcels_filterAll)
             views.forEachIndexed { i, (v, label) ->
-                SegmentedButton(view == v, { view = v }, SegmentedButtonDefaults.itemShape(i, views.size)) {
+                SegmentedButton(view == v, {
+                    view = v
+                    // Delivered parcels start with the latest delivery, the others with the latest change.
+                    sort = if (v == ParcelView.DELIVERED) ParcelSort.EXPECTED else ParcelSort.UPDATED
+                }, SegmentedButtonDefaults.itemShape(i, views.size)) {
                     Text(stringResource(label), maxLines = 1)
                 }
             }

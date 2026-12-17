@@ -135,11 +135,17 @@ enum class OrderSort { PLACED, NAME, STATUS, TOTAL, RETURN_UNTIL }
 
 private val STATUS_ORDER = listOf("problem", "out_for_delivery", "at_pickup_point", "in_transit", "registered", "returning", "unknown", "delivered")
 
-fun sortParcels(list: List<Parcel>, sort: ParcelSort, carrierName: (String) -> String = { it }): List<Parcel> = when (sort) {
+/** As the server's delivery column sorts: when it arrived once delivered, else when it is expected. */
+private fun deliveryKey(p: Parcel): String? = if (p.delivered) p.deliveredAt else p.expectedDays?.from ?: p.expectedFrom
+
+/** `newestFirst`: the delivery column descending (the delivered view's default, as the web's `-expected`). */
+fun sortParcels(list: List<Parcel>, sort: ParcelSort, carrierName: (String) -> String = { it }, newestFirst: Boolean = false): List<Parcel> = when (sort) {
     ParcelSort.UPDATED -> list.sortedByDescending { it.updatedAt }
     ParcelSort.NAME -> list.sortedBy { it.title.lowercase() }
     ParcelSort.STATUS -> list.sortedBy { STATUS_ORDER.indexOf(it.status).let { i -> if (i < 0) STATUS_ORDER.size else i } }
-    ParcelSort.EXPECTED -> list.sortedWith(compareBy(nullsLast()) { it.expectedDays?.from ?: it.expectedFrom })
+    ParcelSort.EXPECTED ->
+        if (newestFirst) list.sortedWith(compareBy<Parcel, String?>(nullsLast(reverseOrder())) { deliveryKey(it) })
+        else list.sortedWith(compareBy(nullsLast()) { deliveryKey(it) })
     ParcelSort.CARRIER -> list.sortedBy { carrierName(it.carrier).lowercase() }
 }
 
