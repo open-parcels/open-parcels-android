@@ -66,7 +66,10 @@ class App : Application(), SingletonImageLoader.Factory {
         api = Api(http, tokens) { answered -> online.serverAnswered(answered) }
         repo = Repository(api, db, scope) { SyncWorker.runNow(this) }
         live = LiveStream(api, repo, scope)
-        if (signedInState.value) SyncWorker.schedule(this)
+        if (signedInState.value) {
+            SyncWorker.schedule(this)
+            Push.reoffer(this)
+        }
     }
 
     fun onSignedIn(credentials: Credentials) {

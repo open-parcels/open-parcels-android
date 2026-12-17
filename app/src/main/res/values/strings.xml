@@ -25,6 +25,9 @@
     <string name="search">Search</string>
     <string name="clear_search">Clear search</string>
     <string name="reconnecting">Offline – reconnecting… Showing the saved copy.</string>
+    <string name="sync_app_outdated">The server answered in a way this app version cannot read. Update the app; showing the saved copy.</string>
+    <string name="sign_in_page_not_https">The sign-in page is not an https address, so it is not opened.</string>
+    <string name="sign_in_page_host">Page: %1$s</string>
     <string name="sync_failed">The server did not answer. Showing the saved copy.</string>
     <string name="empty_parcels">No parcels here</string>
     <string name="empty_parcels_hint">Parcels the server tracks show up here.</string>

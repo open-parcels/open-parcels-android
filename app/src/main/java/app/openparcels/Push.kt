@@ -24,7 +24,7 @@ enum class PushRegistration { REGISTERED, SERVER_TOO_OLD, FULL, NOT_HTTPS, FAILE
 fun pushOutcome(error: IOException?): PushRegistration = when {
     error == null -> PushRegistration.REGISTERED
     error is HttpException && error.status == 404 -> PushRegistration.SERVER_TOO_OLD
-    error is HttpException && error.code == "push_endpoints_full" -> PushRegistration.FULL
+    error is HttpException && error.code == "too_many_push_endpoints" -> PushRegistration.FULL
     else -> PushRegistration.FAILED
 }
 
@@ -39,8 +39,9 @@ fun newInstallationId(random: SecureRandom = SecureRandom()): String {
  * no Google services). A ping's content is ignored: any ping starts the sync worker.
  *
  * The endpoint goes to `PUT /api/v1/push/endpoints/{installation id}`; a server without the route
- * (404) keeps the "needs server support" label. It is registered again when the endpoint changes
- * and after sign-in, and removed on sign-out and when switched off.
+ * (404) keeps the "needs server support" label. It is registered again when the endpoint changes,
+ * after sign-in and at every app start (the `PUT` is idempotent; the server drops an endpoint
+ * after repeated failed pings), and removed on sign-out and when switched off.
  */
 object Push {
     const val INSTANCE = "default"
@@ -140,7 +141,7 @@ object Push {
         if (endpoint != null) offer(c, endpoint)
     }
 
-    /** After sign-in: offer the endpoint again to the (maybe new) server. */
+    /** After sign-in and at app start: offer the endpoint again to the (maybe new) server. */
     fun reoffer(c: Context) {
         if (!enabled(c)) return
         prefs(c).getString("endpoint", null)?.let { offer(c, it) }

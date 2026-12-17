@@ -17,8 +17,18 @@ import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** An answer other than 2xx; [code] is the server's error code (e.g. `wrong_password`), [serverMessage] its text. */
-class HttpException(val status: Int, val code: String, val serverMessage: String? = null) : IOException("HTTP $status $code")
+/**
+ * An answer other than 2xx; [code] is the server's error code (e.g. `wrong_password`), [serverMessage]
+ * its text, [retryAfterSeconds] its `Retry-After` in seconds when it sent one.
+ */
+class HttpException(val status: Int, val code: String, val serverMessage: String? = null, val retryAfterSeconds: Long? = null) :
+    IOException("HTTP $status $code")
+
+/**
+ * A 2xx answer the app cannot read: the server applied the request, but its answer has a shape
+ * this version of the app does not know (the app needs an update, or the server does).
+ */
+class UnexpectedAnswerException(cause: Throwable) : IOException("unexpected answer", cause)
 
 /** Turns what the user typed into the server's base URL, or null when it is not one. */
 fun normalizeServer(input: String): HttpUrl? {
@@ -239,12 +249,12 @@ private fun <T> decode(response: Response, ser: KSerializer<T>): T {
     val text = response.body?.string().orEmpty().ifBlank { "null" }
     if (!response.isSuccessful) {
         val error = runCatching { ApiJson.decodeFromString(ApiError.serializer(), text) }.getOrNull()
-        throw HttpException(response.code, error?.error.orEmpty(), error?.message)
+        throw HttpException(response.code, error?.error.orEmpty(), error?.message, response.header("Retry-After")?.trim()?.toLongOrNull())
     }
     return try {
         ApiJson.decodeFromString(ser, text)
     } catch (e: kotlinx.serialization.SerializationException) {
-        throw IOException("unexpected answer", e)
+        throw UnexpectedAnswerException(e)
     }
 }
 

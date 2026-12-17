@@ -1,6 +1,7 @@
 package app.openparcels
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -42,6 +43,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
 
 /**
@@ -104,9 +106,20 @@ fun SignInDialog(app: App, id: String, label: String, inbox: Boolean, entry: Jso
             Column(Modifier.heightIn(max = 600.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when {
                     done -> Text(stringResource(R.string.w_connections_signedIn))
-                    step != null -> StepView(step!!, busy, ::answer) {
-                        call { app.api.write("POST", "api/v1/connections/$id/sign-in/attempts/$attempt/poll") }
-                    }
+                    step != null -> StepView(step!!, busy, ::answer, onPoll = {
+                        try {
+                            app.api.write("POST", "api/v1/connections/$id/sign-in/attempts/$attempt/poll").let { handle(it) }
+                            error = null
+                            null
+                        } catch (e: IOException) {
+                            // "Too soon" only moves the next try; everything else is shown.
+                            if (!(e is HttpException && e.code == POLL_TOO_SOON)) error = if (e is HttpException) e.code to e.serverMessage else "offline" to null
+                            e
+                        }
+                    }, onStop = {
+                        attempt = null
+                        step = null
+                    })
                     !inbox && flow == null -> {
                         Text(stringResource(R.string.w_connections_signInMethod), style = MaterialTheme.typography.labelLarge)
                         if (flows.isEmpty()) Text(stringResource(R.string.w_connections_noSignIn))
@@ -154,8 +167,33 @@ fun SignInDialog(app: App, id: String, label: String, inbox: Boolean, entry: Jso
     )
 }
 
+private const val POLL_TOO_SOON = "sign_in_poll_too_soon"
+
+/**
+ * When to ask about an approval again after a poll, as the web does: at the step's interval, at the
+ * server's `Retry-After` when it says "too soon" or asks for a captcha wait, twice the interval while
+ * sign-in is unavailable or the network is gone. Null: the attempt is over (any other refusal).
+ */
+fun nextPollDelayMs(error: IOException?, intervalMs: Long): Long? = when {
+    error == null -> intervalMs
+    error !is HttpException -> intervalMs * 2
+    error.code == POLL_TOO_SOON -> error.retryAfterSeconds?.times(1000) ?: intervalMs
+    error.code == "sign_in_captcha" -> error.retryAfterSeconds?.times(1000) ?: (intervalMs * 2)
+    error.code == "sign_in_unavailable" -> intervalMs * 2
+    else -> null
+}
+
+/** Only an https page may ask for a carrier password (the web opens https only, too). */
+fun isSignInPage(url: String?): Boolean = url?.toHttpUrlOrNull()?.isHttps == true
+
 @Composable
-private fun StepView(step: JsonElement, busy: Boolean, onAnswer: (Map<String, String>) -> Unit, onPoll: () -> Unit) {
+private fun StepView(
+    step: JsonElement,
+    busy: Boolean,
+    onAnswer: (Map<String, String>) -> Unit,
+    onPoll: suspend () -> IOException?,
+    onStop: () -> Unit,
+) {
     step.str("message")?.let { Text(it) }
     when (step.str("kind")) {
         "form" -> {
@@ -194,10 +232,12 @@ private fun StepView(step: JsonElement, busy: Boolean, onAnswer: (Map<String, St
             Text(stringResource(R.string.w_connections_waitingApproval))
             val interval = ((step.num("poll_interval_seconds") ?: 5.0) * 1000).toLong()
             LaunchedEffect(step) {
+                var wait = interval
                 while (true) {
-                    delay(interval)
-                    onPoll()
+                    delay(wait)
+                    wait = nextPollDelayMs(onPoll(), interval) ?: break
                 }
+                onStop()
             }
         }
     }
@@ -208,11 +248,18 @@ private fun StepView(step: JsonElement, busy: Boolean, onAnswer: (Map<String, St
 @Composable
 private fun OpenUrlStep(step: JsonElement, busy: Boolean, onAnswer: (Map<String, String>) -> Unit) {
     val url = step.str("url") ?: return
+    if (!isSignInPage(url)) {
+        Text(stringResource(R.string.sign_in_page_not_https), color = MaterialTheme.colorScheme.error)
+        return
+    }
     val prefix = step.str("redirect_prefix")
     val context = LocalContext.current
+    // Shown above the page: which site asks for the carrier password.
+    var host by remember(step) { mutableStateOf(url.toHttpUrlOrNull()?.host.orEmpty()) }
     var pasted by remember(step) { mutableStateOf("") }
     var sent by remember(step) { mutableStateOf(false) }
     Text(stringResource(R.string.w_connections_signInWithCode))
+    Text(stringResource(R.string.sign_in_page_host, host), style = MaterialTheme.typography.labelLarge)
     var view by remember { mutableStateOf<WebView?>(null) }
     // The carrier page's session must not outlive the dialog.
     androidx.compose.runtime.DisposableEffect(Unit) {
@@ -234,7 +281,12 @@ private fun OpenUrlStep(step: JsonElement, busy: Boolean, onAnswer: (Map<String,
                             onAnswer(mapOf("pasted" to target))
                             return true
                         }
-                        return false
+                        // Never leave https inside the dialog.
+                        return !isSignInPage(target)
+                    }
+
+                    override fun onPageStarted(view: WebView, address: String?, favicon: Bitmap?) {
+                        address?.toHttpUrlOrNull()?.host?.let { host = it }
                     }
                 }
                 loadUrl(url)

@@ -23,6 +23,8 @@ class AuditTest {
         assertEquals(Outcome.RETRY_LATER, outcomeOf(change, HttpException(429, "")))
         assertEquals(Outcome.DROP, outcomeOf(change, HttpException(422, "invalid_request")))
         assertEquals(Outcome.STOP, outcomeOf(change, IOException("offline")))
+        // Applied (2xx) but unreadable: sent, never resent and never blocking the queue.
+        assertEquals(Outcome.SENT, outcomeOf(change, UnexpectedAnswerException(IllegalArgumentException("x"))))
         assertEquals(Outcome.SENT, outcomeOf(Change.DeleteParcel("p1"), HttpException(404, "not_found")))
         var row = change.toPending()
         repeat(MAX_ATTEMPTS - 1) { row = afterFailure(row, "internal") }
@@ -68,6 +70,9 @@ class AuditTest {
         assertEquals(SyncState.Failed(offline = true), state.value)
         assertFalse(trackSync(state) { throw IllegalStateException("database") })
         assertEquals(SyncState.Failed(offline = false), state.value)
+        // An answer the app cannot read is not "offline": the app needs an update.
+        assertFalse(trackSync(state) { throw UnexpectedAnswerException(IllegalArgumentException("new field type")) })
+        assertEquals(SyncState.Failed(offline = false, appOutdated = true), state.value)
         val job = async { trackSync(state) { awaitCancellation() } }
         yield()
         assertEquals(SyncState.Running, state.value)
@@ -125,7 +130,7 @@ class AuditTest {
     fun pushRegistrationOutcomes() {
         assertEquals(PushRegistration.REGISTERED, pushOutcome(null))
         assertEquals(PushRegistration.SERVER_TOO_OLD, pushOutcome(HttpException(404, "")))
-        assertEquals(PushRegistration.FULL, pushOutcome(HttpException(409, "push_endpoints_full")))
+        assertEquals(PushRegistration.FULL, pushOutcome(HttpException(409, "too_many_push_endpoints")))
         assertEquals(PushRegistration.FAILED, pushOutcome(IOException("x")))
     }
 
@@ -157,5 +162,26 @@ class AuditTest {
         assertTrue(App.dropsCopy(owner, ended.copy(role = "reader")))
         assertTrue(App.dropsCopy(owner, ended.copy(server = "https://other.example")))
         assertTrue(App.dropsCopy(owner, anonymousCredentials("https://p.example")))
+    }
+
+    @Test
+    fun approvalPollsFollowTheServersWaitAndStopOnRefusals() {
+        val i = 5_000L
+        assertEquals(i, nextPollDelayMs(null, i))
+        assertEquals(30_000L, nextPollDelayMs(HttpException(429, "sign_in_poll_too_soon", retryAfterSeconds = 30), i))
+        assertEquals(i, nextPollDelayMs(HttpException(429, "sign_in_poll_too_soon"), i))
+        assertEquals(120_000L, nextPollDelayMs(HttpException(429, "sign_in_captcha", retryAfterSeconds = 120), i))
+        assertEquals(2 * i, nextPollDelayMs(HttpException(503, "sign_in_unavailable"), i))
+        assertEquals(2 * i, nextPollDelayMs(IOException("offline"), i))
+        assertNull(nextPollDelayMs(HttpException(410, "sign_in_expired"), i))
+    }
+
+    @Test
+    fun carrierSignInPagesMustBeHttps() {
+        assertTrue(isSignInPage("https://login.example/authorize?x=1"))
+        assertFalse(isSignInPage("http://login.example/"))
+        assertFalse(isSignInPage("javascript:alert(1)"))
+        assertFalse(isSignInPage("file:///sdcard/x.html"))
+        assertFalse(isSignInPage(null))
     }
 }

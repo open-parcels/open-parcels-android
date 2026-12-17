@@ -19,12 +19,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 sealed interface SyncState {
     data object Idle : SyncState
     data object Running : SyncState
-    data class Failed(val offline: Boolean) : SyncState
+    /** [appOutdated]: the server answered in a shape this app cannot read. */
+    data class Failed(val offline: Boolean, val appOutdated: Boolean = false) : SyncState
 }
 
 /**
  * Runs one sync with its state: Running while [block] runs, then Idle, or Failed for a network,
- * server, database or decoding error. A cancelled sync never stays "Running".
+ * server, database or decoding error (an answer the app cannot read says so, not "offline"). A
+ * cancelled sync never stays "Running".
  */
 suspend fun trackSync(state: MutableStateFlow<SyncState>, block: suspend () -> Unit): Boolean {
     state.value = SyncState.Running
@@ -34,6 +36,9 @@ suspend fun trackSync(state: MutableStateFlow<SyncState>, block: suspend () -> U
         return true
     } catch (e: CancellationException) {
         throw e
+    } catch (_: UnexpectedAnswerException) {
+        state.value = SyncState.Failed(offline = false, appOutdated = true)
+        return false
     } catch (e: IOException) {
         state.value = SyncState.Failed(offline = e !is HttpException)
         return false
@@ -52,9 +57,11 @@ enum class Outcome { SENT, DROP, RETRY_LATER, STOP }
 /**
  * How the queue treats a server answer for [change]: refusals that mean "never" drop it (a delete
  * of something already gone counts as done), a lost network stops the flush, the login problem
- * goes up, anything else is tried again later and parked after [MAX_ATTEMPTS].
+ * goes up, anything else is tried again later and parked after [MAX_ATTEMPTS]. A 2xx whose answer
+ * cannot be read was applied: sent, so it is never sent again and never blocks the queue.
  */
 fun outcomeOf(change: Change, error: IOException): Outcome = when {
+    error is UnexpectedAnswerException -> Outcome.SENT
     error is LoginEndedException -> Outcome.STOP
     error !is HttpException -> Outcome.STOP
     error.status == 404 && (change is Change.DeleteParcel || change is Change.DeleteOrder) -> Outcome.SENT
@@ -306,7 +313,11 @@ class Repository(
                 dao.dequeue(row.seq)
             } catch (e: IOException) {
                 when (outcomeOf(change, e)) {
-                    Outcome.SENT -> dao.dequeue(row.seq)
+                    Outcome.SENT -> {
+                        // An add whose answer was unreadable: the server's parcel comes with the sync.
+                        if (change is Change.AddParcel) dao.deleteParcel(change.target)
+                        dao.dequeue(row.seq)
+                    }
                     Outcome.DROP -> {
                         if (change is Change.AddParcel && e is HttpException && e.status == 409 && recoverDuplicate(change)) {
                             dao.dequeue(row.seq)

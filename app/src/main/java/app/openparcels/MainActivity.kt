@@ -171,7 +171,7 @@ fun Shell(app: App) {
         val twoPane = maxWidth >= 840.dp
         val content: @Composable (Modifier) -> Unit = { mod ->
             Column(mod) {
-                ConnectionBanner(online, sync is SyncState.Failed && online)
+                ConnectionBanner(online, sync)
                 AnimatedContent(tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "tab") { current ->
                     when (current) {
                         Tab.PARCELS -> ParcelsPane(app, twoPane, parcelId, selectParcel, openOrder)
