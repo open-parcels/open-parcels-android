@@ -3,7 +3,6 @@ package app.openparcels
 import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,7 +12,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import java.io.IOException
+import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
 
 sealed interface SyncState {
     data object Idle : SyncState
@@ -110,6 +111,7 @@ class Repository(
 
     /** Starts a sync in the app's scope (pull to refresh, "Sync now"). */
     fun syncNow() {
+        extrasWanted = true
         scope.launch { syncAll() }
     }
 
@@ -131,28 +133,108 @@ class Repository(
             // The server is not reachable: keep the copy and the queue as they are.
             throw IOException("server not reachable")
         }
-        val parcels = api.parcels()
-        val orders = api.orders()
+        val startedOver = pull()
+        if (startedOver || extrasDue()) syncExtras()
+        dao.putMeta(MetaRow(META_LAST_SYNC, Instant.now().toString()))
+    }
+
+    /**
+     * Pulls what changed since the stored cursor through the server's delta sync, page by page;
+     * without a cursor (first sync, or one the server can no longer continue) from the start.
+     * Each page is stored with its cursor, so a sync cut short goes on where it stopped.
+     * Returns whether it started from the beginning.
+     */
+    private suspend fun pull(): Boolean {
+        var cursor = dao.metaNow(META_SYNC_CURSOR)
+        var startedOver = cursor == null
+        repeat(MAX_SYNC_PAGES) {
+            val page = try {
+                api.syncPage(cursor)
+            } catch (e: HttpException) {
+                // Older than the kept deletions, or the server was restored from a backup.
+                if (e.status != 410 || cursor == null) throw e
+                cursor = null
+                startedOver = true
+                api.syncPage(null)
+            }
+            storePage(page, fresh = cursor == null)
+            cursor = page.cursor
+            if (!page.more) return startedOver
+        }
+        return startedOver
+    }
+
+    /**
+     * One sync page into the copy, with its cursor, in one transaction. The first page from the
+     * start replaces the copy. The queue is read inside the transaction, so an edit made while the
+     * page was fetched is laid over it instead of undone.
+     */
+    private suspend fun storePage(page: SyncPage, fresh: Boolean) = db.withTransaction {
+        if (fresh) dao.clearCopy()
         val queue = dao.pending().map { it.change() }
         val labelMode = labelMode()
-        db.withTransaction {
-            dao.replaceParcels(overlayParcels(parcels, queue, labelMode))
-            dao.replaceOrders(overlayOrders(orders, queue).map { it.toRow() })
+        val goneParcels = page.gone(SyncEntity.PARCEL)
+        val goneEvents = page.gone(SyncEntity.EVENT)
+        // Parcels whose scans changed: their history is rebuilt from the stored scans.
+        val touched = page.events.map { it.parcelId }.toMutableSet()
+        goneEvents.chunked(SQL_CHUNK).forEach { touched += dao.eventParcels(it) }
+        dao.upsertEvents(page.events.map { it.toRow() })
+        goneEvents.chunked(SQL_CHUNK).forEach { dao.deleteEvents(it) }
+        goneParcels.chunked(SQL_CHUNK).forEach {
+            dao.deleteParcels(it)
+            dao.deleteEventsOf(it)
         }
-        syncExtras()
-        dao.putMeta(MetaRow(META_LAST_SYNC, Instant.now().toString()))
+        val synced = overlayParcels(page.parcels, queue, labelMode).associateBy { it.id }
+        val ids = (synced.keys + touched) - goneParcels.toSet()
+        val rows = ids.chunked(SQL_CHUNK).flatMap { chunk ->
+            val old = dao.parcelsNow(chunk).associateBy { it.id }
+            val scans = dao.eventsOf(chunk).groupBy { it.parcelId }
+            chunk.mapNotNull { id ->
+                // Only its scans changed: the stored parcel with the new history.
+                val parcel = synced[id] ?: old[id]?.let { runCatching { it.parcel() }.getOrNull() } ?: return@mapNotNull null
+                mergeSyncedParcel(old[id], parcel, historyOf(scans[id].orEmpty()), eventsChanged = id in touched)
+            }
+        }
+        dao.upsertParcels(rows)
+        page.gone(SyncEntity.ORDER).chunked(SQL_CHUNK).forEach { dao.deleteOrders(it) }
+        dao.upsertOrders(overlayOrders(page.orders, queue).map { it.toRow() })
+        val goneReturns = page.gone(SyncEntity.RETURN)
+        if (fresh || page.returns.isNotEmpty() || goneReturns.isNotEmpty()) {
+            val stored = if (fresh) emptyList() else decodeReturns(dao.metaNow(META_RETURNS))
+            dao.putMeta(MetaRow(META_RETURNS, ApiJson.encodeToString(ReturnsSerializer, mergeReturns(stored, page.returns, goneReturns))))
+        }
+        dao.putMeta(MetaRow(META_SYNC_CURSOR, page.cursor))
     }
 
     private suspend fun labelMode(): String =
         dao.metaNow(META_SETTINGS)?.let { runCatching { ApiJson.decodeFromString(AppSettings.serializer(), it).parcelLabel }.getOrNull() }
             ?: "tracking_number"
 
-    /** Carrier names and logos, map layers and settings: kept as JSON for offline use. */
+    /**
+     * Carrier names and logos, map layers and settings, kept as JSON for offline use. They are not
+     * in the delta sync and rarely change: fetched after a sync from the start, when asked for
+     * (Sync now, a settings event, an admin change) and otherwise at most once per [EXTRAS_MAX_AGE].
+     */
     private suspend fun syncExtras() {
+        extrasWanted = false
         keep(META_CARRIERS) { ApiJson.encodeToString(ListSerializer(CarrierInfo.serializer()), api.carriers()) }
         keep(META_MAP_LAYERS) { ApiJson.encodeToString(MapLayers.serializer(), api.mapLayers()) }
         keep(META_SETTINGS) { ApiJson.encodeToString(AppSettings.serializer(), api.settings()) }
-        keep(META_RETURNS) { api.json("api/v1/returns", mapOf("view" to "all")).toString() }
+        dao.putMeta(MetaRow(META_EXTRAS_AT, Instant.now().toString()))
+    }
+
+    @Volatile private var extrasWanted = false
+
+    private suspend fun extrasDue(): Boolean {
+        if (extrasWanted) return true
+        val at = dao.metaNow(META_EXTRAS_AT)?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return true
+        return Duration.between(at, Instant.now()) >= EXTRAS_MAX_AGE
+    }
+
+    /** The server's settings changed (live event): fetch them with the next sync, soon. */
+    fun settingsChanged() {
+        extrasWanted = true
+        syncSoon()
     }
 
     /** Stores what [fetch] returns; a refusal (e.g. a reader may not see it) keeps the old copy. */
@@ -165,7 +247,10 @@ class Repository(
     }
 
     /** A sync soon, through the worker (after an admin change that alters what lists show). */
-    fun syncAllLater() = onQueued()
+    fun syncAllLater() {
+        extrasWanted = true
+        onQueued()
+    }
 
     /** Applies [change] to the copy and queues it, in one transaction, in the app's scope. */
     fun submit(change: Change) {
@@ -291,17 +376,23 @@ class Repository(
         if (moved.isNotEmpty()) dao.updatePending(moved)
     }
 
-    /** Fetches one parcel's full detail into the copy; offline the cached one stays. */
-    private var soon: Job? = null
+    private val soonPending = AtomicBoolean(false)
 
-    /** A sync shortly, once a burst of events is over (the live stream's catch-all). */
+    /**
+     * A delta sync shortly, for the live stream's events: a burst within [SYNC_SOON_MS] comes to
+     * one sync, a steady stream to one per interval. Never blocks the caller.
+     */
     fun syncSoon() {
-        soon?.cancel()
-        soon = scope.launch {
+        if (!soonPending.compareAndSet(false, true)) return
+        scope.launch {
             delay(SYNC_SOON_MS)
+            soonPending.set(false)
             syncAll()
         }
     }
+
+    /** A parcel merged into another (live event): an open page of it follows to the one it became. */
+    suspend fun merged(from: String, into: String) = dao.putMeta(MetaRow("swap:$from", into))
 
     /** A courier position from the live stream: the stored parcel's courier and route move at once. */
     suspend fun applyLivePosition(position: LivePosition) {
@@ -317,6 +408,7 @@ class Repository(
         dao.upsertParcels(listOf(moved.toRow(full = row.full)))
     }
 
+    /** Fetches one parcel's full detail into the copy; offline the cached one stays. */
     suspend fun refreshParcel(id: String) {
         if (isLocalId(id)) return
         try {
@@ -340,6 +432,11 @@ class Repository(
         const val META_MAP_LAYERS = "map_layers"
         const val META_SETTINGS = "settings"
         const val META_RETURNS = "returns"
+        const val META_SYNC_CURSOR = "sync_cursor"
+        const val META_EXTRAS_AT = "extras_at"
+        val EXTRAS_MAX_AGE: Duration = Duration.ofHours(1)
+        /** Bounds one sync: 10,000 pages of 500 changes. */
+        const val MAX_SYNC_PAGES = 10_000
         const val SYNC_SOON_MS = 1_000L
         /** The web keeps the courier's route to the same length per pass; this bounds a long day. */
         const val MAX_TRACK_POINTS = 500

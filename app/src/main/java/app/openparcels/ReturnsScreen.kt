@@ -40,7 +40,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.serialization.builtins.ListSerializer
 import java.time.ZoneId
 import java.util.Locale
 
@@ -67,7 +66,7 @@ fun returnColourStatus(status: String): String = when (status) {
 @Composable
 fun ReturnsScreen(app: App, onOrder: (String) -> Unit, onParcel: (String) -> Unit) {
     val json by app.repo.returns.collectAsStateWithLifecycle(null)
-    val all = remember(json) { json?.let { runCatching { ApiJson.decodeFromString(ListSerializer(OrderReturn.serializer()), it) }.getOrNull() } }
+    val all = remember(json) { json?.let { runCatching { ApiJson.decodeFromString(ReturnsSerializer, it).map { r -> r.presented() } }.getOrNull() } }
     var view by rememberSaveable { mutableStateOf("open") }
     val sync by app.repo.state.collectAsStateWithLifecycle()
     val shown = all?.filter { returnInView(it.status, view) }
@@ -121,7 +120,9 @@ fun PageTitle(title: String, count: Int? = null) {
 
 /** One return: status, deadline, where to hand it in, cost, refund, reason, tracking and label. */
 @Composable
-fun ReturnCard(r: OrderReturn, onParcel: (String) -> Unit, modifier: Modifier = Modifier, onOrder: ((String) -> Unit)? = null) {
+fun ReturnCard(item: OrderReturn, onParcel: (String) -> Unit, modifier: Modifier = Modifier, onOrder: ((String) -> Unit)? = null) {
+    // Also for returns inside a synced order, which is not resent when the return-by day passes.
+    val r = item.presented()
     val context = LocalContext.current
     val carriers = LocalCarriers.current
     val locale = Locale.getDefault()

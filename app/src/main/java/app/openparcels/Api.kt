@@ -53,19 +53,6 @@ fun isServerUrl(server: String?, url: HttpUrl): Boolean {
         url.encodedPath.startsWith(base.encodedPath)
 }
 
-/** Follows `X-Next-Offset` pages until the last one (no header, an empty page or no progress). */
-suspend fun <T> collectPages(fetch: suspend (offset: Int) -> Pair<List<T>, Int?>): List<T> {
-    val all = mutableListOf<T>()
-    var offset = 0
-    repeat(10_000) {
-        val (items, next) = fetch(offset)
-        all += items
-        if (next == null || items.isEmpty() || next <= offset) return all
-        offset = next
-    }
-    return all
-}
-
 private val JSON = "application/json".toMediaType()
 
 class Api(val http: OkHttpClient, private val tokens: TokenManager, private val onAnswer: (Boolean) -> Unit = {}) {
@@ -120,18 +107,18 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager, private val 
 
     private fun base(): HttpUrl = serverBase(tokens.current()?.server ?: throw LoginEndedException()) ?: throw LoginEndedException()
 
-    /** Every parcel, archived ones and their carrier history included, page by page. */
-    suspend fun parcels(): List<Parcel> = paged(
-        base().api("api/v1/parcels").newBuilder().addQueryParameter("include_archived", "true")
-            .addQueryParameter("include_history", "true").build(),
-        Parcel.serializer(), 500,
+    /**
+     * `GET /api/v1/sync`: what changed after [since] (everything without it), one page. A cursor
+     * the server can no longer continue answers 410 `sync_expired`.
+     */
+    suspend fun syncPage(since: String?): SyncPage = get(
+        base().api("api/v1/sync").newBuilder()
+            .apply { if (since != null) addQueryParameter("since", since) }
+            .addQueryParameter("limit", SYNC_PAGE_SIZE.toString()).build(),
+        SyncPage.serializer(),
     )
 
     suspend fun parcel(id: String): Parcel = get(base().api("api/v1/parcels").newBuilder().addPathSegment(id).build(), Parcel.serializer())
-
-    suspend fun orders(): List<Order> = paged(
-        base().api("api/v1/orders").newBuilder().addQueryParameter("view", "all").build(), Order.serializer(), 500,
-    )
 
     suspend fun findParcels(query: String): List<Parcel> = get(
         base().api("api/v1/parcels").newBuilder().addQueryParameter("q", query).addQueryParameter("include_archived", "true").build(),
@@ -183,13 +170,6 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager, private val 
         serverBase(tokens.current()?.server)?.api("api/v1/orders")?.newBuilder()?.addPathSegment(id)?.addPathSegment("picture")?.build()?.toString()
 
     private suspend fun <T> get(url: HttpUrl, ser: KSerializer<T>): T = send("GET", url, null, ser)
-
-    private suspend fun <T> paged(url: HttpUrl, ser: KSerializer<T>, pageSize: Int): List<T> = collectPages { offset ->
-        val page = url.newBuilder().setQueryParameter("limit", pageSize.toString()).setQueryParameter("offset", offset.toString()).build()
-        exchange("GET", page, null) { response ->
-            decode(response, ListSerializer(ser)) to response.header("x-next-offset")?.toIntOrNull()
-        }
-    }
 
     private suspend fun <T> send(method: String, url: HttpUrl, body: String?, ser: KSerializer<T>): T =
         exchange(method, url, body) { decode(it, ser) }
@@ -243,6 +223,9 @@ class Api(val http: OkHttpClient, private val tokens: TokenManager, private val 
     companion object {
         /** The server pings every 25 s; a silent minute means the stream is dead. */
         private const val STREAM_READ_TIMEOUT_S = 70L
+
+        /** Changed entities per sync page (the server allows up to 1000). */
+        private const val SYNC_PAGE_SIZE = 500
 
         fun client(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)

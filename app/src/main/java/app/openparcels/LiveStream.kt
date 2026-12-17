@@ -59,28 +59,35 @@ class LiveStream(private val api: Api, private val repo: Repository, private val
         }
     }
 
+    /**
+     * Never waits on the network: every change goes to one debounced delta sync, so a burst of
+     * events is one small request and the stream keeps being read. An open parcel page fetches
+     * its detail again once the sync marks it changed.
+     */
     private suspend fun handle(id: String?, type: String, data: String) {
         if (id != null) lastEventId = id
         when (type) {
             "ping", "ready", "token.used", "job.progress" -> Unit
-            "resync" -> repo.syncAll()
             "parcel.live_position" -> position(data)?.let { repo.applyLivePosition(it) }
-            else -> {
-                val parcelId = runCatching {
-                    ApiJson.parseToJsonElement(data).jsonObject["parcel"]?.jsonObject?.get("id")?.jsonPrimitive?.content
-                }.getOrNull()
-                if (type.startsWith("parcel.") && parcelId != null && type != "parcel.deleted") {
-                    repo.refreshParcel(parcelId)
-                } else {
-                    repo.syncSoon()
-                }
+            "settings.updated" -> repo.settingsChanged()
+            "parcel.deleted" -> {
+                mergedInto(data)?.let { (from, into) -> repo.merged(from, into) }
+                repo.syncSoon()
             }
+            else -> repo.syncSoon()
         }
     }
 
     companion object {
         private const val RETRY_MS = 5_000L
         private const val RETRY_SLOW_MS = 60_000L
+
+        /** `parcel.deleted` of a parcel merged into another: (its id, the id it became). */
+        fun mergedInto(data: String): Pair<String, String>? = runCatching {
+            val o = ApiJson.parseToJsonElement(data).jsonObject
+            val into = o["merged_into"]?.jsonPrimitive?.takeIf { it.isString }?.content ?: return null
+            o["parcel"]!!.jsonObject["id"]!!.jsonPrimitive.content to into
+        }.getOrNull()
 
         fun position(data: String): LivePosition? = runCatching {
             val o: JsonObject = ApiJson.parseToJsonElement(data).jsonObject

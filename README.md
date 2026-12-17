@@ -32,7 +32,9 @@ Compose (Material 3, Material You colours on Android 12+). No Google Play servic
   so couriers move on the map about every 30 seconds and every change shows at once.
 - **Offline first:** everything shown is kept on the device (Room, plus a picture and map-tile
   cache). The app opens without a connection, shows "Offline – reconnecting…" and syncs when the
-  network comes back, hourly, and on pull to refresh.
+  network comes back, hourly, and on pull to refresh. Syncs use the server's delta sync
+  (`/api/v1/sync`): only what changed since the last one is downloaded, deletions included; the
+  first sync, and one after more than 90 days away, loads everything.
 - **Edits work offline:** renaming, archiving, changing a status, adding and deleting parcels and
   orders apply at once and wait as "Waiting to send" until the server has them. Admin and
   integration pages need the server and say so.

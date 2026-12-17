@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
@@ -28,6 +29,16 @@ data class ParcelRow(
     val search: String,
     /** True while [json] holds the current detail (timeline, prediction, route). */
     val full: Boolean,
+)
+
+/** One scan of a parcel, kept apart so the delta sync can change or delete it by its id. */
+@Entity(tableName = "events", indices = [Index("parcelId")])
+data class EventRow(
+    @PrimaryKey val id: String,
+    val parcelId: String,
+    val at: String,
+    /** A [HistoryEvent]. */
+    val json: String,
 )
 
 @Entity(tableName = "orders")
@@ -60,12 +71,6 @@ data class MetaRow(@PrimaryKey val key: String, val value: String)
 /** SQLite allows 999 variables per statement on Android 11: deletes go in chunks below that. */
 const val SQL_CHUNK = 500
 
-/** The ids in [all] that are not in [keep]: what a full list removes from the copy. */
-fun staleIds(all: List<String>, keep: Collection<String>): List<String> {
-    val wanted = keep.toHashSet()
-    return all.filter { it !in wanted }
-}
-
 @Dao
 interface CacheDao {
     @Query("SELECT * FROM parcels ORDER BY updatedAt DESC")
@@ -77,20 +82,14 @@ interface CacheDao {
     @Query("SELECT * FROM parcels WHERE id = :id")
     suspend fun parcelNow(id: String): ParcelRow?
 
-    @Query("SELECT * FROM parcels")
-    suspend fun allParcelsNow(): List<ParcelRow>
-
-    @Query("SELECT id FROM parcels")
-    suspend fun parcelIds(): List<String>
+    @Query("SELECT * FROM parcels WHERE id IN (:ids)")
+    suspend fun parcelsNow(ids: List<String>): List<ParcelRow>
 
     @Query("SELECT * FROM orders ORDER BY placedAt DESC")
     fun orders(): Flow<List<OrderRow>>
 
     @Query("SELECT * FROM orders WHERE id = :id")
     fun order(id: String): Flow<OrderRow?>
-
-    @Query("SELECT id FROM orders")
-    suspend fun orderIds(): List<String>
 
     @Upsert
     suspend fun upsertParcels(rows: List<ParcelRow>)
@@ -103,6 +102,21 @@ interface CacheDao {
 
     @Query("DELETE FROM orders WHERE id IN (:ids)")
     suspend fun deleteOrders(ids: List<String>)
+
+    @Query("SELECT * FROM events WHERE parcelId IN (:parcelIds)")
+    suspend fun eventsOf(parcelIds: List<String>): List<EventRow>
+
+    @Query("SELECT DISTINCT parcelId FROM events WHERE id IN (:ids)")
+    suspend fun eventParcels(ids: List<String>): List<String>
+
+    @Upsert
+    suspend fun upsertEvents(rows: List<EventRow>)
+
+    @Query("DELETE FROM events WHERE id IN (:ids)")
+    suspend fun deleteEvents(ids: List<String>)
+
+    @Query("DELETE FROM events WHERE parcelId IN (:parcelIds)")
+    suspend fun deleteEventsOf(parcelIds: List<String>)
 
     @Query("SELECT value FROM meta WHERE `key` = :key")
     fun meta(key: String): Flow<String?>
@@ -146,33 +160,26 @@ interface CacheDao {
     @Query("DELETE FROM orders")
     suspend fun clearOrders()
 
+    @Query("DELETE FROM events")
+    suspend fun clearEvents()
+
     @Query("DELETE FROM meta")
     suspend fun clearMeta()
 
     @Query("DELETE FROM pending")
     suspend fun clearPending()
 
-    /**
-     * A full list replaces the copy. Details fetched before keep their timeline, prediction and
-     * route until refetched ([mergeListParcel]); rows no longer listed go, in chunks.
-     */
+    /** A sync from the start drops the server's data; the queue and the settings stay. */
     @Transaction
-    suspend fun replaceParcels(parcels: List<Parcel>) {
-        val old = allParcelsNow().associateBy { it.id }
-        upsertParcels(parcels.map { p -> mergeListParcel(old[p.id], p) })
-        staleIds(old.keys.toList(), parcels.map { it.id }).chunked(SQL_CHUNK).forEach { deleteParcels(it) }
-    }
-
-    @Transaction
-    suspend fun replaceOrders(rows: List<OrderRow>) {
-        upsertOrders(rows)
-        staleIds(orderIds(), rows.map { it.id }).chunked(SQL_CHUNK).forEach { deleteOrders(it) }
+    suspend fun clearCopy() {
+        clearParcels()
+        clearOrders()
+        clearEvents()
     }
 
     @Transaction
     suspend fun clearAll() {
-        clearParcels()
-        clearOrders()
+        clearCopy()
         clearMeta()
         clearPending()
     }
@@ -203,14 +210,22 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
-@Database(entities = [ParcelRow::class, OrderRow::class, PendingRow::class, MetaRow::class], version = 3, exportSchema = true)
+/** 3 → 4: scans get their own table for the delta sync; the next sync starts from the beginning. */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `events` (`id` TEXT NOT NULL, `parcelId` TEXT NOT NULL, `at` TEXT NOT NULL, `json` TEXT NOT NULL, PRIMARY KEY(`id`))")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_events_parcelId` ON `events` (`parcelId`)")
+    }
+}
+
+@Database(entities = [ParcelRow::class, OrderRow::class, PendingRow::class, MetaRow::class, EventRow::class], version = 4, exportSchema = true)
 abstract class CacheDb : RoomDatabase() {
     abstract fun dao(): CacheDao
 
     companion object {
         fun open(context: Context): CacheDb =
             Room.databaseBuilder(context, CacheDb::class.java, "cache.db")
-                .addMigrations(MIGRATION_2_3)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                 // Version 1 (0.1.0) never held queued changes: only that one may start over.
                 .fallbackToDestructiveMigrationFrom(true, 1)
                 .build()

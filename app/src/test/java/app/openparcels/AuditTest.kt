@@ -16,34 +16,6 @@ import java.io.IOException
 
 class AuditTest {
     @Test
-    fun pagingFollowsNextOffsetUntilTheEnd() = runTest {
-        val asked = mutableListOf<Int>()
-        val all = collectPages { offset ->
-            asked += offset
-            when (offset) {
-                0 -> listOf(1, 2) to 2
-                2 -> listOf(3, 4) to 4
-                else -> listOf(5) to null
-            }
-        }
-        assertEquals(listOf(1, 2, 3, 4, 5), all)
-        assertEquals(listOf(0, 2, 4), asked)
-        // A server that repeats an offset or sends an empty page does not loop forever.
-        assertEquals(listOf(1), collectPages { o -> listOf(1) to o })
-        assertEquals(emptyList<Int>(), collectPages { _ -> emptyList<Int>() to 10 })
-    }
-
-    @Test
-    fun pruneOnlyRemovesUnlistedIdsInSafeChunks() {
-        val all = (1..2500).map { "p$it" }
-        val keep = all.take(1000)
-        val stale = staleIds(all, keep)
-        assertEquals(1500, stale.size)
-        assertTrue(stale.none { it in keep })
-        assertTrue(stale.chunked(SQL_CHUNK).all { it.size <= 999 })
-    }
-
-    @Test
     fun queueParksAChangeAfterRepeatedFailures() {
         val change = Change.ParcelLabel("p1", "x")
         assertEquals(Outcome.RETRY_LATER, outcomeOf(change, HttpException(500, "internal")))
