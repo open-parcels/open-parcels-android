@@ -135,7 +135,6 @@ class AuditTest {
     fun pushRegistrationOutcomes() {
         assertEquals(PushRegistration.REGISTERED, pushOutcome(null))
         assertEquals(PushRegistration.FAILED, pushOutcome(HttpException(404, "not_found")))
-        assertEquals(PushRegistration.FULL, pushOutcome(HttpException(409, "too_many_push_endpoints")))
         assertEquals(PushRegistration.FAILED, pushOutcome(IOException("x")))
     }
 

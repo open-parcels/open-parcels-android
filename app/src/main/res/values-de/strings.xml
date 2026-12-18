@@ -147,7 +147,6 @@
     <string name="push_failed">Die Push-Anmeldung ist fehlgeschlagen; sie wird bei der nächsten Anmeldung oder beim Umschalten erneut versucht.</string>
     <string name="push_get_ntfy">ntfy holen (F-Droid)</string>
     <string name="push_title">Push</string>
-    <string name="push_full">Der Server hat so viele Push-Geräte, wie er erlaubt. Entferne dort eines (abmelden) und schalte dies aus und wieder ein.</string>
     <string name="push_not_https">Der Verteiler hat eine Adresse ohne https geliefert; der Server nimmt nur https an.</string>
     <string name="stuck_title">Änderungen, die nicht gesendet werden konnten</string>
     <string name="stuck_hint">Der Server hat diese mehrmals abgelehnt. Sie bleiben hier sichtbar, bis du sie verwirfst.</string>

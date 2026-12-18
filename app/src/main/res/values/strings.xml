@@ -148,7 +148,6 @@
     <string name="push_failed">Registering for push failed; it is tried again at the next sign-in or switch.</string>
     <string name="push_get_ntfy">Get ntfy (F-Droid)</string>
     <string name="push_title">Push</string>
-    <string name="push_full">The server has as many push devices as it allows. Remove one there (sign it out) and switch this off and on.</string>
     <string name="push_not_https">The distributor gave an address without https; the server only accepts https.</string>
     <string name="stuck_title">Changes that could not be sent</string>
     <string name="stuck_hint">The server refused these several times. They stay visible here until you discard them.</string>

@@ -322,6 +322,7 @@
     <string name="w_connections_cancelBusy">Die Erweiterung ist beschäftigt: Eine andere Anmeldung wartet auf Freigabe, oder dieser Tab war nicht im Vordergrund. Jene abschließen und es dann in diesem Tab erneut versuchen.</string>
     <string name="w_connections_cancelError">In der Erweiterung ist ein Fehler aufgetreten.</string>
     <string name="w_connections_cancelOther">Die Erweiterung hat abgebrochen.</string>
+    <string name="w_connections_insecureAddress">Diese Anmeldeadresse ist kein https und wird deshalb nicht geöffnet. Füge stattdessen die Adresse von der Seite des Paketdienstes von Hand ein.</string>
     <string name="w_connections_extensionWaiting">Im geöffneten Fenster anmelden. Es schließt sich von selbst, wenn du fertig bist.</string>
     <string name="w_connections_extensionIntro">Die Erweiterung öffnet die Seite des Paketdienstes; dort wie gewohnt anmelden.</string>
     <string name="w_connections_waitingSignIn">Warte auf die Anmeldung…</string>
@@ -525,6 +526,7 @@
     <string name="w_jobs_progress">%1$s von %2$s</string>
     <string name="w_jobs_progressDone">%1$s erledigt</string>
     <string name="w_jobs_resumesAt">Geht %1$s weiter</string>
+    <string name="w_jobs_openLink">%1$s öffnen (falls sich kein Fenster geöffnet hat)</string>
     <string name="w_jobs_state_queued">Wartet</string>
     <string name="w_jobs_state_running">Läuft</string>
     <string name="w_jobs_state_paused">Pausiert</string>
@@ -1075,7 +1077,6 @@
     <string name="w_errors_byCode_tailscale_signed_in">Dieses Gerät ist angemeldet; melde es zuerst ab.</string>
     <string name="w_errors_byCode_tailscale_invalid">Diese Tailscale-Einstellungen passen nicht zusammen.</string>
     <string name="w_errors_byCode_tailscale_failed">Tailscale hat die Änderung abgelehnt.</string>
-    <string name="w_errors_byCode_too_many_push_endpoints">Zu viele Apps sind für Push-Nachrichten angemeldet; entferne zuerst eine alte.</string>
     <string name="w_errors_reasons_not_found_route">Diese Adresse gibt es nicht.</string>
     <string name="w_errors_reasons_not_found_connection">Die Verbindung wurde nicht gefunden.</string>
     <string name="w_errors_reasons_not_found_order">Die Bestellung wurde nicht gefunden.</string>

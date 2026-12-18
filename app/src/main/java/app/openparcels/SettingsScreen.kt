@@ -98,7 +98,6 @@ fun SettingsScreen(app: App) {
                             Push.State.NO_DISTRIBUTOR -> R.string.push_no_distributor
                             Push.State.WAITING -> R.string.push_waiting
                             Push.State.REGISTERED -> R.string.push_registered
-                            Push.State.FULL -> R.string.push_full
                             Push.State.NOT_HTTPS -> R.string.push_not_https
                             Push.State.FAILED -> R.string.push_failed
                         },

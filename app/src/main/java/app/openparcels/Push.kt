@@ -18,12 +18,11 @@ import java.io.IOException
 import java.security.SecureRandom
 
 /** What registering an endpoint with the server came to. */
-enum class PushRegistration { REGISTERED, FULL, NOT_HTTPS, FAILED }
+enum class PushRegistration { REGISTERED, NOT_HTTPS, FAILED }
 
 /** The server's answer to `PUT /api/v1/push/endpoints/{id}` in words. */
 fun pushOutcome(error: IOException?): PushRegistration = when {
     error == null -> PushRegistration.REGISTERED
-    error is HttpException && error.code == "too_many_push_endpoints" -> PushRegistration.FULL
     else -> PushRegistration.FAILED
 }
 
@@ -44,7 +43,7 @@ fun newInstallationId(random: SecureRandom = SecureRandom()): String {
 object Push {
     const val INSTANCE = "default"
 
-    enum class State { OFF, NO_DISTRIBUTOR, WAITING, REGISTERED, FULL, NOT_HTTPS, FAILED }
+    enum class State { OFF, NO_DISTRIBUTOR, WAITING, REGISTERED, NOT_HTTPS, FAILED }
 
     private val stateFlow = MutableStateFlow(State.OFF)
     val state: StateFlow<State> = stateFlow
@@ -121,7 +120,6 @@ object Push {
             }
             set(c, when (pushOutcome(error)) {
                 PushRegistration.REGISTERED -> State.REGISTERED
-                PushRegistration.FULL -> State.FULL
                 PushRegistration.NOT_HTTPS -> State.NOT_HTTPS
                 PushRegistration.FAILED -> State.FAILED
             })

@@ -322,6 +322,7 @@
     <string name="w_connections_cancelBusy">The extension is busy: another sign-in waits for approval, or this tab was not in front. Finish that one, then try again from this tab.</string>
     <string name="w_connections_cancelError">The extension ran into an error.</string>
     <string name="w_connections_cancelOther">The extension stopped.</string>
+    <string name="w_connections_insecureAddress">This sign-in address is not https, so it is not opened. Paste the address from the carrier\'s page by hand instead.</string>
     <string name="w_connections_extensionWaiting">Sign in in the window that opened. It closes by itself when you are done.</string>
     <string name="w_connections_extensionIntro">The extension opens the carrier\'s page; you sign in there as usual.</string>
     <string name="w_connections_waitingSignIn">Waiting for sign-in…</string>
@@ -525,6 +526,7 @@
     <string name="w_jobs_progress">%1$s of %2$s</string>
     <string name="w_jobs_progressDone">%1$s done</string>
     <string name="w_jobs_resumesAt">Continues %1$s</string>
+    <string name="w_jobs_openLink">Open %1$s (if no window opened)</string>
     <string name="w_jobs_state_queued">Waiting</string>
     <string name="w_jobs_state_running">Running</string>
     <string name="w_jobs_state_paused">Paused</string>
@@ -1075,7 +1077,6 @@
     <string name="w_errors_byCode_tailscale_signed_in">This machine is signed in; sign out first.</string>
     <string name="w_errors_byCode_tailscale_invalid">These Tailscale settings do not fit together.</string>
     <string name="w_errors_byCode_tailscale_failed">Tailscale refused the change.</string>
-    <string name="w_errors_byCode_too_many_push_endpoints">Too many apps are registered for push messages; remove an old one first.</string>
     <string name="w_errors_reasons_not_found_route">This address does not exist.</string>
     <string name="w_errors_reasons_not_found_connection">The connection was not found.</string>
     <string name="w_errors_reasons_not_found_order">The order was not found.</string>
