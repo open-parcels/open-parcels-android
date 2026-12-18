@@ -135,6 +135,10 @@
         <item quantity="one">Noch %1$s Halt</item>
         <item quantity="other">Noch %1$s Halte</item>
     </plurals>
+    <plurals name="w_parcels_stopsMoreAway">
+        <item quantity="one">Noch mehr als %1$s Halte</item>
+        <item quantity="other">Noch mehr als %1$s Halte</item>
+    </plurals>
     <string name="w_parcels_expected">Voraussichtlich %1$s</string>
     <string name="w_parcels_columnParcel">Paket</string>
     <string name="w_parcels_columnStatus">Status</string>
@@ -502,6 +506,7 @@
     <string name="w_providers_community_viewSource">Quellcode ansehen</string>
     <string name="w_providers_community_copyPrompt">Prüf-Prompt kopieren</string>
     <string name="w_providers_community_copied">Kopiert</string>
+    <string name="w_providers_community_copyUnavailable">Kopieren ist hier nicht möglich: der Prompt ist unten markiert, kopiere ihn von Hand.</string>
     <string name="w_themes_title">Themes</string>
     <string name="w_themes_intro">Themes ändern das Aussehen von open-parcels: eines pro Paketdienst, angeboten, sobald „Theme aktivieren“ eingeschaltet ist, die eingebauten und alle, die du installierst. Gewählt wird unten auf der Seite.</string>
     <string name="w_themes_previewAlt">%1$s: die Sendungsseite in diesem Theme</string>
@@ -994,6 +999,10 @@
         <item quantity="one">, noch %1$s Stopp</item>
         <item quantity="other">, noch %1$s Stopps</item>
     </plurals>
+    <plurals name="w_map_stopsMoreAway">
+        <item quantity="one">, noch mehr als %1$s Stopps</item>
+        <item quantity="other">, noch mehr als %1$s Stopps</item>
+    </plurals>
     <string name="w_map_approximateTown">Ungefähr: Das Ereignis nannte nur den Ort</string>
     <string name="w_map_recenter">Bei jeder Aktualisierung neu zentrieren</string>
     <string name="w_map_zoom">Zoom</string>
@@ -1015,6 +1024,7 @@
     <string name="w_map_parcelRoute">Weg des Pakets</string>
     <string name="w_map_approximatePlace">Ungefährer Ort</string>
     <string name="w_map_courier">Zusteller</string>
+    <string name="w_errors_unreachable">Der Server ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut.</string>
     <string name="w_errors_http">Der Server hat mit Fehler %1$s geantwortet.</string>
     <string name="w_errors_byCode_unauthorized">Bitte erneut einloggen.</string>
     <string name="w_errors_byCode_forbidden">Dafür ist die Berechtigung „%1$s“ nötig.</string>

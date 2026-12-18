@@ -60,6 +60,8 @@ data class TimelineEntry(
     val text: String? = null,
     val location: String? = null,
     @SerialName("stops_away") val stopsAway: Int? = null,
+    /** `live`: [stopsAway] is only a lower bound ("more than N stops"). */
+    @SerialName("stops_more") val stopsMore: Boolean = false,
     /** `tracking`: straight-line km from the scan before with coordinates; null under 1 km. */
     @SerialName("distance_km") val distanceKm: Double? = null,
     /** `tracking`: the connection whose source reported the scan; null when not known. */
@@ -91,6 +93,8 @@ data class Place(
 data class LiveState(
     val state: String,
     @SerialName("stops_away") val stopsAway: Int? = null,
+    /** [stopsAway] is only a lower bound: the carrier says "more than N stops". */
+    @SerialName("stops_more") val stopsMore: Boolean = false,
     val latitude: Double? = null,
     val longitude: Double? = null,
     /** km/h over the courier's last two minutes; null when not known. */

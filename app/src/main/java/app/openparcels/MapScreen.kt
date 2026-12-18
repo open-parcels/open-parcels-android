@@ -103,7 +103,7 @@ fun MapScreen(app: App, onParcel: (String) -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(p.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                listOfNotNull(p.location?.name, p.live?.stopsAway?.let { stopsAway(it) }, p.live?.speedKmh?.let { formatSpeed(it, Locale.getDefault()) }, p.location?.homeKm?.let { stringResource(R.string.w_map_away, formatDistance(it, Locale.getDefault())) }).joinToString(" · ").ifEmpty { LocalCarriers.current.name(p.carrier) },
+                                listOfNotNull(p.location?.name, p.live?.stopsAway?.let { stopsAway(it, p.live?.stopsMore == true) }, p.live?.speedKmh?.let { formatSpeed(it, Locale.getDefault()) }, p.location?.homeKm?.let { stringResource(R.string.w_map_away, formatDistance(it, Locale.getDefault())) }).joinToString(" · ").ifEmpty { LocalCarriers.current.name(p.carrier) },
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }

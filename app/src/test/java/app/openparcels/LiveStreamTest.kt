@@ -34,5 +34,9 @@ class LiveStreamTest {
         assertEquals(95, fast?.speedKmh)
         val near = LiveStream.position("{\"parcel_id\":\"p1\",\"latitude\":48.1,\"longitude\":11.5,\"home_km\":0.68}")
         assertEquals(0.68, near?.homeKm)
+        // Far away some carriers only give a lower bound: "more than 10 stops".
+        val far = LiveStream.position("{\"parcel_id\":\"p1\",\"latitude\":48.1,\"longitude\":11.5,\"stops_away\":10,\"stops_more\":true}")
+        assertEquals(true, far?.stopsMore)
+        assertEquals(false, p?.stopsMore)
     }
 }

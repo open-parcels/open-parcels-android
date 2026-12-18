@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -96,6 +97,7 @@ class LiveStream(private val api: Api, private val repo: Repository, private val
                 latitude = o["latitude"]!!.jsonPrimitive.doubleOrNull!!,
                 longitude = o["longitude"]!!.jsonPrimitive.doubleOrNull!!,
                 stopsAway = o["stops_away"]?.jsonPrimitive?.intOrNull,
+                stopsMore = o["stops_more"]?.jsonPrimitive?.booleanOrNull ?: false,
                 speedKmh = o["speed_kmh"]?.jsonPrimitive?.intOrNull,
                 homeKm = o["home_km"]?.jsonPrimitive?.doubleOrNull,
                 at = o["position_at"]?.jsonPrimitive?.takeIf { it.isString }?.content,
@@ -136,4 +138,4 @@ class LiveStream(private val api: Api, private val repo: Repository, private val
 }
 
 /** A courier position from `parcel.live_position` (never stored by the server, never replayed). */
-data class LivePosition(val parcelId: String, val latitude: Double, val longitude: Double, val stopsAway: Int?, val at: String?, val speedKmh: Int? = null, val homeKm: Double? = null)
+data class LivePosition(val parcelId: String, val latitude: Double, val longitude: Double, val stopsAway: Int?, val at: String?, val speedKmh: Int? = null, val homeKm: Double? = null, val stopsMore: Boolean = false)

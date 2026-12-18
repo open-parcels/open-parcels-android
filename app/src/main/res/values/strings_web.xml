@@ -135,6 +135,10 @@
         <item quantity="one">%1$s stop away</item>
         <item quantity="other">%1$s stops away</item>
     </plurals>
+    <plurals name="w_parcels_stopsMoreAway">
+        <item quantity="one">more than %1$s stops away</item>
+        <item quantity="other">more than %1$s stops away</item>
+    </plurals>
     <string name="w_parcels_expected">Expected %1$s</string>
     <string name="w_parcels_columnParcel">Parcel</string>
     <string name="w_parcels_columnStatus">Status</string>
@@ -502,6 +506,7 @@
     <string name="w_providers_community_viewSource">View source</string>
     <string name="w_providers_community_copyPrompt">Copy review prompt</string>
     <string name="w_providers_community_copied">Copied</string>
+    <string name="w_providers_community_copyUnavailable">Copying is not available here: the prompt is selected below, copy it by hand.</string>
     <string name="w_themes_title">Themes</string>
     <string name="w_themes_intro">Themes change how open-parcels looks: one per carrier, offered once its “Enable theme” switch is on, the built-in ones, and any you install. Pick one at the bottom of the page.</string>
     <string name="w_themes_previewAlt">%1$s: the parcels page in this theme</string>
@@ -994,6 +999,10 @@
         <item quantity="one">, %1$s stop away</item>
         <item quantity="other">, %1$s stops away</item>
     </plurals>
+    <plurals name="w_map_stopsMoreAway">
+        <item quantity="one">, more than %1$s stops away</item>
+        <item quantity="other">, more than %1$s stops away</item>
+    </plurals>
     <string name="w_map_approximateTown">Approximate: the event named only the town</string>
     <string name="w_map_recenter">Recenter on every update</string>
     <string name="w_map_zoom">Zoom</string>
@@ -1015,6 +1024,7 @@
     <string name="w_map_parcelRoute">Parcel route</string>
     <string name="w_map_approximatePlace">Approximate place</string>
     <string name="w_map_courier">Courier</string>
+    <string name="w_errors_unreachable">The server cannot be reached. Check the connection and try again.</string>
     <string name="w_errors_http">The server answered with error %1$s.</string>
     <string name="w_errors_byCode_unauthorized">Log in again.</string>
     <string name="w_errors_byCode_forbidden">This needs the \"%1$s\" permission.</string>

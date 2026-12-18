@@ -428,7 +428,7 @@ class Repository(
         val live = parcel.live ?: return
         val point = TrackPoint(position.at ?: Instant.now().toString(), position.latitude, position.longitude)
         val moved = parcel.copy(
-            live = live.copy(latitude = position.latitude, longitude = position.longitude, stopsAway = position.stopsAway ?: live.stopsAway, speedKmh = position.speedKmh),
+            live = live.copy(latitude = position.latitude, longitude = position.longitude, stopsAway = position.stopsAway ?: live.stopsAway, stopsMore = if (position.stopsAway != null) position.stopsMore else live.stopsMore, speedKmh = position.speedKmh),
             courierTrack = (parcel.courierTrack + point).takeLast(MAX_TRACK_POINTS),
             location = Place(position.latitude, position.longitude, "courier", "exact", at = position.at, homeKm = position.homeKm),
         )

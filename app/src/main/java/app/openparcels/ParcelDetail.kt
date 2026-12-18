@@ -302,7 +302,7 @@ private fun EtaCard(app: App, p: Parcel) {
                     val expected = expectedText(expectedOf(p.expectedDays, p.expectedFrom, p.expectedTo, LocalDate.now(zone), zone, locale))
                     val text = when {
                         p.delivered -> formatDateTime(p.deliveredAt, zone, locale) ?: "—"
-                        stops != null -> listOfNotNull(stopsAway(stops), away).joinToString(" · ")
+                        stops != null -> listOfNotNull(stopsAway(stops, p.live?.stopsMore == true), away).joinToString(" · ")
                         expected != null -> listOfNotNull(expected, away).joinToString(" · ")
                         away != null -> stringResource(R.string.w_parcels_pendingAway, away)
                         else -> stringResource(R.string.w_parcels_pending)

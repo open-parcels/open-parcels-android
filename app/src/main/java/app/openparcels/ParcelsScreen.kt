@@ -223,7 +223,7 @@ fun ParcelRowView(app: App, p: Parcel, selected: Boolean, pending: Boolean, shar
                 Text(p.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
                     // As the web's card: the carrier's own words, else carrier and number; then the ETA.
-                    listOfNotNull(p.rawStatus ?: "${LocalCarriers.current.name(p.carrier)} · ${p.trackingNumber}", p.live?.stopsAway?.takeIf { !p.delivered }?.let { stopsAway(it) } ?: sub).joinToString(" · "),
+                    listOfNotNull(p.rawStatus ?: "${LocalCarriers.current.name(p.carrier)} · ${p.trackingNumber}", p.live?.stopsAway?.takeIf { !p.delivered }?.let { stopsAway(it, p.live?.stopsMore == true) } ?: sub).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,

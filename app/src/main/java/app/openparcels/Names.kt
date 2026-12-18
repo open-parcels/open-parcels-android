@@ -141,8 +141,12 @@ fun orderStatusLabel(status: String): String = stringResource(orderLook(status).
 fun parcelStatusLabel(status: String): String = stringResource(parcelLook(status).label)
 
 @Composable
-fun stopsAway(stops: Int): String =
-    if (stops == 0) stringResource(R.string.w_parcels_nextStop) else pluralStringResource(R.plurals.w_parcels_stopsAway, stops, stops)
+fun stopsAway(stops: Int, more: Boolean = false): String = when {
+    // The carrier only gives a lower bound far away ("more than 10 stops").
+    more -> pluralStringResource(R.plurals.w_parcels_stopsMoreAway, stops, stops)
+    stops == 0 -> stringResource(R.string.w_parcels_nextStop)
+    else -> pluralStringResource(R.plurals.w_parcels_stopsAway, stops, stops)
+}
 
 /** What one timeline line says, as the web's `entryText`. */
 @Composable
@@ -152,7 +156,7 @@ fun timelineText(e: TimelineEntry): String = when (e.kind) {
     "status" -> e.status?.let { parcelStatusLabel(it) }.orEmpty()
     "tracking" -> e.text ?: if (e.status == "delivered") stringResource(R.string.w_parcels_timeline_delivered) else ""
     "live" -> when {
-        e.stopsAway != null -> stopsAway(e.stopsAway)
+        e.stopsAway != null -> stopsAway(e.stopsAway, e.stopsMore)
         e.value == "delivered" -> stringResource(R.string.w_parcels_timeline_liveDelivered)
         e.value == "ended" -> stringResource(R.string.w_parcels_timeline_liveEnded)
         else -> stringResource(R.string.w_parcels_timeline_liveOnTheWay)
