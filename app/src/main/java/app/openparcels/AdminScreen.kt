@@ -17,6 +17,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilterChip
@@ -54,7 +58,10 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Locale
 
 private const val MIN_PASSWORD = 10
@@ -581,6 +588,7 @@ private fun StatusSection(app: App) {
             "inboxes" to R.string.w_admin_status_checks_inboxes, "scheduler" to R.string.w_admin_status_checks_scheduler,
             "event_stream" to R.string.w_admin_status_checks_event_stream, "backups" to R.string.w_admin_status_checks_backups,
             "consumers" to R.string.w_admin_status_checks_consumers,
+            "official_set" to R.string.w_admin_status_checks_official_set,
         ).forEach { (k, l) ->
             val state = s.obj("checks").str(k)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -636,6 +644,10 @@ private fun StatusSection(app: App) {
                 else -> null
             }
             if (text != null) Text("${stringResource(R.string.w_admin_status_checks_official_set)}: $text", style = MaterialTheme.typography.bodySmall)
+            // Crashed too often: paused until then (AU-1-42).
+            o.str("paused_until")?.let { until ->
+                Text(stringResource(R.string.w_admin_status_officialPaused, formatDateTime(until, zone, locale).orEmpty()), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
     Section(stringResource(R.string.w_admin_status_diagnostics)) {
@@ -677,6 +689,7 @@ private fun backupError(code: String): String = stringResource(
 )
 
 /** API tokens (create once-shown, revoke) and token logins (log out). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun TokensSection(app: App) {
     val tokens = rememberRemote(app, "tokens", "api/v1/tokens")
@@ -684,6 +697,9 @@ private fun TokensSection(app: App) {
     val writer = rememberWriter { tokens.reload(); logins.reload() }
     var name by remember { mutableStateOf("") }
     val scopes = remember { mutableStateListOf("read") }
+    // The day the token stops working (end of that day, local time); null: never (AU-5-10).
+    var expires by remember { mutableStateOf<LocalDate?>(null) }
+    var picking by remember { mutableStateOf(false) }
     var created by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Pair<String, String>?>(null) }
     val clipboard = LocalClipboard.current
@@ -712,19 +728,48 @@ private fun TokensSection(app: App) {
                 singleLine = true, enabled = enabled, modifier = Modifier.fillMaxWidth())
             Text(stringResource(R.string.w_admin_tokens_scopes), style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("read" to R.string.w_admin_tokens_scopeNames_read, "write" to R.string.w_admin_tokens_scopeNames_write, "admin" to R.string.w_admin_tokens_scopeNames_admin).forEach { (s, l) ->
+                // Every token can read (as in the web): a token without `read` would list nothing.
+                FilterChip(true, {}, { Text(stringResource(R.string.w_admin_tokens_scopeNames_read)) }, enabled = false)
+                listOf("write" to R.string.w_admin_tokens_scopeNames_write, "admin" to R.string.w_admin_tokens_scopeNames_admin).forEach { (s, l) ->
                     FilterChip(s in scopes, { if (s in scopes) scopes.remove(s) else scopes.add(s) }, { Text(stringResource(l)) }, enabled = enabled)
                 }
+            }
+            Text(stringResource(R.string.w_admin_tokens_readAlways), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.w_admin_tokens_tokenExpires), style = MaterialTheme.typography.labelLarge)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton({ picking = true }, enabled = enabled) {
+                    Text(expires?.let { formatDate(it.atStartOfDay(zone).toInstant().toString(), zone, locale) } ?: stringResource(R.string.w_admin_tokens_neverExpires))
+                }
+                if (expires != null) TextButton({ expires = null }, enabled = enabled) { Text(stringResource(R.string.w_admin_tokens_neverExpires)) }
+            }
+            Text(stringResource(R.string.w_admin_tokens_expiresHint), style = MaterialTheme.typography.bodySmall)
+            if (picking) {
+                val state = rememberDatePickerState(
+                    selectableDates = object : SelectableDates {
+                        override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= System.currentTimeMillis() - 86_400_000L
+                    },
+                )
+                DatePickerDialog(
+                    onDismissRequest = { picking = false },
+                    confirmButton = {
+                        TextButton({
+                            expires = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
+                            picking = false
+                        }) { Text(stringResource(R.string.w_admin_tokens_done)) }
+                    },
+                ) { DatePicker(state) }
             }
             OutlinedButton({
                 writer.run {
                     val r = app.api.write("POST", "api/v1/tokens", buildJsonObject {
-                        put("name", JsonPrimitive(name.trim())); put("scopes", JsonArray(scopes.map { JsonPrimitive(it) }))
+                        put("name", JsonPrimitive(name.trim())); put("scopes", JsonArray((listOf("read") + scopes.filter { it != "read" }).map { JsonPrimitive(it) }))
+                        put("expires_at", expires?.let { JsonPrimitive(it.atTime(23, 59, 59).atZone(zone).toInstant().toString()) } ?: JsonNull)
                     }.toString())
                     created = r.str("token")
                     name = ""
+                    expires = null
                 }
-            }, enabled = enabled && name.isNotBlank() && scopes.isNotEmpty()) { Text(stringResource(R.string.w_admin_tokens_create)) }
+            }, enabled = enabled && name.isNotBlank()) { Text(stringResource(R.string.w_admin_tokens_create)) }
         }
         HorizontalDivider()
         if (tokens.data.list().isEmpty()) Text(stringResource(R.string.w_admin_tokens_none))
@@ -736,7 +781,8 @@ private fun TokensSection(app: App) {
                     Text(
                         t.arr("scopes").mapNotNull { (it as? JsonPrimitive)?.content }.map { scopeLabel(it) }.joinToString(", ") + " · " +
                             "${stringResource(R.string.w_admin_tokens_created)} ${formatDate(t.str("created_at"), zone, locale).orEmpty()} · " +
-                            "${stringResource(R.string.w_admin_tokens_lastUsed)} ${formatDateTime(t.str("last_used_at"), zone, locale) ?: "—"}",
+                            "${stringResource(R.string.w_admin_tokens_lastUsed)} ${formatDateTime(t.str("last_used_at"), zone, locale) ?: "—"} · " +
+                            "${stringResource(R.string.w_admin_tokens_tokenExpires)} ${formatDate(t.str("expires_at"), zone, locale) ?: stringResource(R.string.w_admin_tokens_neverExpires)}",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }

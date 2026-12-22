@@ -432,6 +432,7 @@
     <string name="w_providers_installFromUrl">Von URL installieren</string>
     <string name="w_providers_upload">Von Datei installieren</string>
     <string name="w_providers_uploadQuestion">%1$s installieren? open-parcels hat sie nicht geprüft. Installiere nur Dateien von Leuten, denen du vertraust.</string>
+    <string name="w_providers_replaceQuestion">Diese ID ist schon aus einer anderen Quelle installiert. Wenn du sie ersetzt, laufen ihre Verbindungen samt Anmeldungen mit diesem Code. Ersetzen?</string>
     <string name="w_providers_rollback">Zurück zu %1$s</string>
     <string name="w_providers_blocked">Von der open-parcels-Sperrliste abgeschaltet: %1$s</string>
     <string name="w_providers_updateAsks">Version %1$s wartet, weil sie mehr verlangt: %2$s</string>
@@ -793,7 +794,7 @@
     <string name="w_serverSettings_descriptions_OPENPARCELS_BACKUP_DIR">Ordner für Datenbanksicherungen. Ohne Wert backups/ im Datenordner; auf ein anderes Laufwerk zeigen lassen, um Sicherungen nicht auf der Platte der Datenbank zu haben. Der Schlüssel ist nicht Teil einer Sicherung: auch eine Kopie davon aufheben (secret.key im Datenordner oder OPENPARCELS_SECRET_KEY).</string>
     <string name="w_serverSettings_descriptions_OPENPARCELS_MAP_BASE_LAYER">Kartenstil, bis jemand auf der Karte einen anderen wählt: Karte, topografisch, Satellit, nur Grenzen, ein CARTO-Stil (braucht den CARTO-Schlüssel) oder der eigene Anbieter.</string>
     <string name="w_serverSettings_descriptions_OPENPARCELS_MAP_OVERLAY">Ebene, die standardmäßig über dem Kartenstil liegt; Beschriftungen passen zu Satellitenbildern.</string>
-    <string name="w_serverSettings_descriptions_OPENPARCELS_GEOCODING">Ortssuche im Hintergrund: die in Ereignissen genannten Orte mit dem Ortssuchdienst unten nachschlagen (OpenStreetMap Nominatim, wenn nicht geändert), damit auch Ereignisse ohne Koordinaten auf der Karte erscheinen. Dabei gehen diese Ortsnamen (nie deine Nummern oder Adressen) an den Dienst, höchstens einer pro Sekunde. Standardmäßig aus; die Adresssuche auf der Einstellungsseite geht so oder so.</string>
+    <string name="w_serverSettings_descriptions_OPENPARCELS_GEOCODING">Ortssuche im Hintergrund: die in Ereignissen genannten Orte mit dem Ortssuchdienst unten nachschlagen (OpenStreetMap Nominatim, wenn nicht geändert), damit auch Ereignisse ohne Koordinaten auf der Karte erscheinen. Dabei gehen diese Ortsnamen (nie deine Nummern oder Adressen) an den Dienst, höchstens einer pro Sekunde. Standardmäßig aus; die Adresssuche auf der Einstellungsseite geht so oder so. Außerdem wird die Straße benannt, an der ein Zusteller auf der letzten Meile hielt; dabei gehen auch Zustellerpositionen nahe deiner Tür an den Dienst.</string>
     <string name="w_serverSettings_descriptions_OPENPARCELS_GEOCODING_URL">Such-Endpunkt eines Nominatim-kompatiblen Ortssuchdienstes (/search?q=…&amp;format=jsonv2), z. B. eines eigenen Nominatim. Für die Adresssuche und die Ortssuche im Hintergrund. Der öffentliche OpenStreetMap-Server erlaubt höchstens eine Anfrage pro Sekunde und keine starke Nutzung.</string>
     <string name="w_serverSettings_descriptions_OPENPARCELS_CONTACT_EMAIL">Optionale Kontaktadresse im User-Agent an Ortssuche und Kachelserver, damit deren Betreiber dich erreichen können, statt diese Installation zu sperren.</string>
     <string name="w_serverSettings_descriptions_OPENPARCELS_MAP_CARTO_KEY">CARTO-API-Schlüssel (für nicht kommerzielle Nutzung kostenlos unter carto.com/basemaps/apikey). Schaltet die CARTO-Stile frei: Dark Matter (das Aussehen vor dem Neubau), Positron und Voyager. Bleibt auf dem Server.</string>
@@ -820,6 +821,7 @@
     <string name="w_admin_status_backupsNone">, noch keine</string>
     <string name="w_admin_status_backupsLast">, letzte %1$s (fehlgeschlagen)</string>
     <string name="w_admin_status_officialSet">aktuell mit %1$s</string>
+    <string name="w_admin_status_officialPaused">Die offiziellen Provider sind zu oft abgestürzt und pausieren bis %1$s.</string>
     <string name="w_admin_status_consumerQueue" tools:ignore="StringFormatInvalid">{pending, plural, =0 {} other {, # wartend}}{failed, plural, =0 {} other {, # aufgegeben}}</string>
     <string name="w_admin_status_noneYet">Noch keine.</string>
     <string name="w_admin_status_watching">wartet auf neue E-Mails</string>
@@ -873,6 +875,10 @@
     <string name="w_admin_tokens_none">Noch keine Tokens.</string>
     <string name="w_admin_tokens_revokeConfirm">Den Token „%1$s“ widerrufen?</string>
     <string name="w_admin_tokens_revoke">Widerrufen</string>
+    <string name="w_admin_tokens_tokenExpires">Läuft ab</string>
+    <string name="w_admin_tokens_expiresHint">Das Token gilt nach diesem Tag nicht mehr. Leer: es läuft nie ab.</string>
+    <string name="w_admin_tokens_neverExpires">nie</string>
+    <string name="w_admin_tokens_readAlways">Jedes Token darf lesen; Schreiben und Admin kommen dazu.</string>
     <string name="w_admin_tokens_logins">Logins</string>
     <string name="w_admin_tokens_loginsHint">Apps und Weboberflächen an anderer Stelle, die sich mit einem Passwort eingeloggt haben. Sie enden von selbst nach 30 Tagen ohne Nutzung und wenn sich das Passwort ändert.</string>
     <string name="w_admin_tokens_role">Rolle</string>
@@ -1059,7 +1065,7 @@
     <string name="w_errors_byCode_sign_in_expired">Diese Anmeldung ist abgelaufen. Bitte neu beginnen.</string>
     <string name="w_errors_byCode_sign_in_timeout">Die Bestätigung kam nicht rechtzeitig. Bitte neu beginnen.</string>
     <string name="w_errors_byCode_sign_in_refused">Der Paketdienst hat das abgelehnt. Bitte prüfen und erneut versuchen.</string>
-    <string name="w_errors_byCode_sign_in_failed">Das hat nicht geklappt. Bitte Eingaben prüfen und erneut versuchen.</string>
+    <string name="w_errors_byCode_sign_in_failed">Das hat beim Paketdienst nicht geklappt. Deine Anmeldung bleibt erhalten; versuche denselben Schritt später noch einmal.</string>
     <string name="w_errors_byCode_sign_in_wrong_step">Dieser Schritt ist schon erledigt. Mit dem aktuellen Schritt weitermachen.</string>
     <string name="w_errors_byCode_sign_in_poll_too_soon">Bitte einen Moment warten, bevor erneut geprüft wird.</string>
     <string name="w_errors_byCode_sign_in_unavailable">Der Paketdienst war nicht erreichbar. Deine Anmeldung bleibt erhalten; versuche denselben Schritt noch einmal.</string>
@@ -1100,6 +1106,7 @@
     <string name="w_errors_reasons_invalid_connection_invalid_fields">Bitte diese Felder prüfen: %1$s.</string>
     <string name="w_errors_reasons_invalid_connection_no_such_sign_in">%1$s hat keine solche Anmeldung.</string>
     <string name="w_errors_reasons_invalid_connection_no_tracking_provider">Es gibt keinen Provider, der %1$s verfolgt.</string>
+    <string name="w_errors_reasons_invalid_connection_duplicate_tracking">%1$s hat schon eine Sendungsverfolgung mit diesen Einstellungen.</string>
     <string name="w_errors_reasons_invalid_connection_provider">Mit diesen Einstellungen kann die Verbindung nicht funktionieren.</string>
     <string name="w_errors_reasons_invalid_setting_unknown">%1$s: Diese Einstellung gibt es nicht.</string>
     <string name="w_errors_reasons_invalid_setting_own_form">%1$s: Bitte über das eigene Formular ändern.</string>

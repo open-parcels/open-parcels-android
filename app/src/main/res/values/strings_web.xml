@@ -432,6 +432,7 @@
     <string name="w_providers_installFromUrl">Install from URL</string>
     <string name="w_providers_upload">Install from file</string>
     <string name="w_providers_uploadQuestion">Install %1$s? open-parcels has not reviewed it. Install only files from people you trust.</string>
+    <string name="w_providers_replaceQuestion">This id is already installed from another source. Replacing it hands its connections, sign-ins included, to this code. Replace it?</string>
     <string name="w_providers_rollback">Back to %1$s</string>
     <string name="w_providers_blocked">Switched off by the open-parcels blocklist: %1$s</string>
     <string name="w_providers_updateAsks">Version %1$s is waiting because it asks for more: %2$s</string>
@@ -793,7 +794,7 @@
     <string name="w_serverSettings_descriptions_OPENPARCELS_BACKUP_DIR">Folder for database backups. Unset uses backups/ in the data folder; point it at another volume to keep backups off the disk the database is on. The encryption key is not part of a backup: keep a copy of it (secret.key in the data folder, or OPENPARCELS_SECRET_KEY) as well.</string>
     <string name="w_serverSettings_descriptions_OPENPARCELS_MAP_BASE_LAYER">Map style shown until a user picks another on the map: map, topographic, satellite, borders only, a CARTO style (needs the CARTO key), or the custom provider.</string>
     <string name="w_serverSettings_descriptions_OPENPARCELS_MAP_OVERLAY">Overlay drawn over the map style by default; labels suit satellite imagery.</string>
-    <string name="w_serverSettings_descriptions_OPENPARCELS_GEOCODING">Background place lookup: look up the places named in carrier scans with the place search service below (OpenStreetMap Nominatim unless changed), so events without coordinates still show on the map. This sends those place names (never codes or addresses of yours) to that service, one a second at most. Off by default; the address search on the Settings page works either way.</string>
+    <string name="w_serverSettings_descriptions_OPENPARCELS_GEOCODING">Background place lookup: look up the places named in carrier scans with the place search service below (OpenStreetMap Nominatim unless changed), so events without coordinates still show on the map. This sends those place names (never codes or addresses of yours) to that service, one a second at most. Off by default; the address search on the Settings page works either way. It also names the street where a courier stopped on the last mile, so courier positions near your door go to that service too.</string>
     <string name="w_serverSettings_descriptions_OPENPARCELS_GEOCODING_URL">Search endpoint of a Nominatim-compatible place search service (/search?q=…&amp;format=jsonv2), e.g. your own Nominatim. Used by the address search and the background place lookup. The public OpenStreetMap server allows at most one request a second and no heavy use.</string>
     <string name="w_serverSettings_descriptions_OPENPARCELS_CONTACT_EMAIL">Optional contact address added to the User-Agent sent to the place search and tile servers, so their operators can reach you instead of blocking this install.</string>
     <string name="w_serverSettings_descriptions_OPENPARCELS_MAP_CARTO_KEY">CARTO API key (free for non-commercial use at carto.com/basemaps/apikey). Unlocks the CARTO styles: Dark Matter (the pre-rewrite look), Positron and Voyager. Stays on the server.</string>
@@ -820,6 +821,7 @@
     <string name="w_admin_status_backupsNone">, none yet</string>
     <string name="w_admin_status_backupsLast">, last %1$s (failed)</string>
     <string name="w_admin_status_officialSet">up to date with %1$s</string>
+    <string name="w_admin_status_officialPaused">The official providers crashed too often and are paused until %1$s.</string>
     <string name="w_admin_status_consumerQueue" tools:ignore="StringFormatInvalid">{pending, plural, =0 {} other {, # waiting}}{failed, plural, =0 {} other {, # given up}}</string>
     <string name="w_admin_status_noneYet">None yet.</string>
     <string name="w_admin_status_watching">watching for new email</string>
@@ -873,6 +875,10 @@
     <string name="w_admin_tokens_none">No tokens yet.</string>
     <string name="w_admin_tokens_revokeConfirm">Revoke the token “%1$s”?</string>
     <string name="w_admin_tokens_revoke">Revoke</string>
+    <string name="w_admin_tokens_tokenExpires">Expires</string>
+    <string name="w_admin_tokens_expiresHint">The token stops working after this day. Empty: it never expires.</string>
+    <string name="w_admin_tokens_neverExpires">never</string>
+    <string name="w_admin_tokens_readAlways">Every token can read; write and admin add to it.</string>
     <string name="w_admin_tokens_logins">Logins</string>
     <string name="w_admin_tokens_loginsHint">Apps and web UIs elsewhere that logged in with a password. They end on their own after 30 days without use, and when the password changes.</string>
     <string name="w_admin_tokens_role">Role</string>
@@ -1059,7 +1065,7 @@
     <string name="w_errors_byCode_sign_in_expired">This sign-in has expired. Start it again.</string>
     <string name="w_errors_byCode_sign_in_timeout">The approval did not arrive in time. Start again.</string>
     <string name="w_errors_byCode_sign_in_refused">The carrier refused that. Check it and try again.</string>
-    <string name="w_errors_byCode_sign_in_failed">That did not work. Check what you entered and try again.</string>
+    <string name="w_errors_byCode_sign_in_failed">That did not work at the carrier. Your sign-in is kept; try the same step again later.</string>
     <string name="w_errors_byCode_sign_in_wrong_step">This step has moved on. Continue with the current step.</string>
     <string name="w_errors_byCode_sign_in_poll_too_soon">Wait a moment before checking again.</string>
     <string name="w_errors_byCode_sign_in_unavailable">The carrier could not be reached. Your sign-in is kept; try the same step again.</string>
@@ -1100,6 +1106,7 @@
     <string name="w_errors_reasons_invalid_connection_invalid_fields">Check these fields: %1$s.</string>
     <string name="w_errors_reasons_invalid_connection_no_such_sign_in">%1$s has no such sign-in.</string>
     <string name="w_errors_reasons_invalid_connection_no_tracking_provider">There is no provider that tracks %1$s.</string>
+    <string name="w_errors_reasons_invalid_connection_duplicate_tracking">%1$s already has a tracking connection with these settings.</string>
     <string name="w_errors_reasons_invalid_connection_provider">The connection\'s settings cannot work.</string>
     <string name="w_errors_reasons_invalid_setting_unknown">%1$s: there is no such setting.</string>
     <string name="w_errors_reasons_invalid_setting_own_form">%1$s: change it with its own form.</string>
